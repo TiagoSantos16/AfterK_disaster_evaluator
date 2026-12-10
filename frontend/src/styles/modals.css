@@ -1,0 +1,98 @@
+/* -------------------------------- modals --------------------------------- */
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(2, 8, 14, 0.6);
+  backdrop-filter: blur(5px);
+}
+
+.modal-card {
+  width: min(520px, 100%);
+  max-height: min(84vh, 760px);
+  overflow: auto;
+  border-radius: 16px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-solid);
+  padding: 1.15rem;
+  box-shadow: var(--shadow-pop);
+}
+
+.settings-modal {
+  width: min(640px, 100%);
+}
+
+.modal-card h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.modal-meta {
+  margin: 0.4rem 0 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+}
+
+.modal-textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.95rem;
+}
+
+/* ---------------------------- context menu ------------------------------- */
+.point-context-menu {
+  position: absolute;
+  z-index: 30;
+  min-width: 195px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.4rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-solid);
+  box-shadow: var(--shadow-pop);
+  font-family: var(--font-body);
+}
+
+.point-context-menu-title {
+  padding: 0.25rem 0.5rem 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+  border-bottom: 1px solid var(--hairline);
+  text-transform: capitalize;
+}
+
+.point-context-menu button {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0.48rem 0.6rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.86rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.point-context-menu button:hover {
+  background: var(--accent-dim);
+  color: var(--accent-strong);
+}
+
+.point-context-menu button.is-danger:hover {
+  background: var(--danger-dim);
+  color: var(--danger);
+}

@@ -1,14 +1,18 @@
 import { useMemo } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, Globe2 } from "lucide-react";
 
-import { BasemapMode, DatasetConfig, DamageClass, DamagePoint, IncidentNote, MapNote, TimelineStatus } from "../types/dataset";
+import {
+  BasemapMode,
+  CitySatelliteSource,
+  DatasetConfig,
+  DamageClass,
+  DamagePoint,
+  IncidentAnnotation,
+  MapNote,
+  TimelineStatus,
+} from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
-import { SOURCE_LABELS, CitySatelliteSource, isDemoSourceAvailable } from "../config/cities";
-
-type IncidentAnnotation = {
-  priority: boolean;
-  notes: IncidentNote[];
-};
+import { SOURCE_LABELS, isDemoSourceAvailable } from "../config/cities";
 
 type SidebarProps = {
   datasets: DatasetConfig[];
@@ -32,8 +36,8 @@ type SidebarProps = {
   demoMode: boolean;
   activeCityId: string;
   onCitySelect: (id: string) => void;
-  segmentationEnabled: boolean;
-  onSegmentationToggle: (enabled: boolean) => void;
+  showPoints: boolean;
+  onShowPointsToggle: (enabled: boolean) => void;
 };
 
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
@@ -72,8 +76,8 @@ function Sidebar({
   demoMode,
   activeCityId,
   onCitySelect,
-  segmentationEnabled,
-  onSegmentationToggle,
+  showPoints,
+  onShowPointsToggle,
 }: SidebarProps) {
   const metrics = useMemo(() => {
     const total = points.length;
@@ -153,9 +157,9 @@ function Sidebar({
           </h2>
           <button
             type="button"
-            className={`toggle-button ${segmentationEnabled ? "is-on" : "is-off"}`}
-            onClick={() => onSegmentationToggle(!segmentationEnabled)}
-            aria-pressed={segmentationEnabled}
+            className={`toggle-button ${showPoints ? "is-on" : "is-off"}`}
+            onClick={() => onShowPointsToggle(!showPoints)}
+            aria-pressed={showPoints}
             style={{
               display: "flex",
               alignItems: "center",
@@ -169,8 +173,8 @@ function Sidebar({
               cursor: "pointer",
             }}
           >
-            <span className={`toggle-dot ${segmentationEnabled ? "is-on" : "is-off"}`} />
-            Damage points: {segmentationEnabled ? "ON" : "OFF"}
+            <span className={`toggle-dot ${showPoints ? "is-on" : "is-off"}`} />
+            Damage points: {showPoints ? "ON" : "OFF"}
           </button>
         </section>
 

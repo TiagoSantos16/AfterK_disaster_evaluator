@@ -40,7 +40,6 @@ const isBlobUrl = (url: string | undefined): url is string => typeof url === "st
 export const collectRasterBlobUrls = (dataset: DatasetConfig): string[] => {
   const urls = [
     dataset.rawRasterUrl,
-    dataset.customRasterUrl,
     ...dataset.variants.map((variant) => variant.rawRasterUrl),
   ];
   return urls.filter(isBlobUrl);

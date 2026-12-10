@@ -1,0 +1,196 @@
+/* -------------------------------- timeline ------------------------------- */
+.timeline-bar {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(calc(-50% + 180px));
+  width: min(720px, calc(100vw - 30rem));
+  max-width: calc(100vw - 5rem);
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.85rem 0.35rem;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+  background: var(--panel-bg);
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-float);
+  z-index: 22;
+}
+
+.timeline-bar.is-dimmed {
+  opacity: 0.4;
+  filter: saturate(0.3) grayscale(0.5);
+  pointer-events: none;
+}
+
+.timeline-bar.sidebar-closed {
+  transform: translateX(-50%);
+}
+
+.timeline-play {
+  flex: 0 0 auto;
+  width: 1.9rem;
+  height: 1.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-pill);
+  background: rgba(233, 242, 248, 0.05);
+  color: var(--ink);
+  cursor: pointer;
+  transition: color var(--ease-fast), border-color var(--ease-fast), background-color var(--ease-fast);
+}
+
+.timeline-play:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-dim);
+}
+
+.timeline-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 2.9rem;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.timeline-rail {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  right: 0;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: var(--hairline-strong);
+}
+
+.timeline-progress {
+  position: absolute;
+  top: 30%;
+  left: 0;
+  height: 2px;
+  transform: translateY(-50%);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, rgba(86, 200, 216, 0.35), var(--accent));
+  pointer-events: none;
+}
+
+.timeline-tick {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 20px;
+  transform: translateX(-50%);
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.tick-dot {
+  position: absolute;
+  top: calc(30% - 5px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline-strong);
+  background: var(--panel-lift);
+  transition: background-color var(--ease-fast), border-color var(--ease-fast), box-shadow var(--ease-fast);
+}
+
+.timeline-tick:hover .tick-dot {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.timeline-tick.is-active .tick-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(86, 200, 216, 0.75);
+}
+
+.tick-date {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}
+
+.timeline-tick:hover .tick-date,
+.timeline-tick.is-active .tick-date {
+  color: var(--accent-strong);
+}
+
+.timeline-event-marker {
+  position: absolute;
+  top: calc(30% + 9px);
+  width: 8px;
+  height: 8px;
+  transform: translateX(-50%) rotate(45deg);
+  background: var(--storm);
+  border: 1px solid rgba(6, 18, 31, 0.8);
+  box-shadow: 0 0 8px rgba(242, 169, 59, 0.6);
+  pointer-events: none;
+}
+
+.timeline-event-label {
+  position: absolute;
+  top: calc(30% - 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--storm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.timeline-knob {
+  position: absolute;
+  top: 30%;
+  width: 0.95rem;
+  height: 0.95rem;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--void);
+  background: var(--accent-strong);
+  box-shadow: 0 0 12px rgba(86, 200, 216, 0.55);
+  cursor: grab;
+  z-index: 3;
+}
+
+.timeline-knob:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
+}
+
+.timeline-track.is-dragging .timeline-knob {
+  cursor: grabbing;
+  box-shadow: 0 0 0 5px rgba(86, 200, 216, 0.22), 0 0 12px rgba(86, 200, 216, 0.55);
+}
+
+.timeline-readout {
+  flex: 0 0 auto;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  color: var(--ink-dim);
+  white-space: nowrap;
+}

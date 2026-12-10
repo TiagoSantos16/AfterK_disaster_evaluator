@@ -1,43 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 
-import { BitmapLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
-import { TileLayer } from "@deck.gl/geo-layers";
 import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import "../styles/map.css";
 
-import {
-  BasemapMode,
-  DamagePoint,
-  DatasetConfig,
-  IncidentNote,
-  MapNote,
-  TemporalState,
-} from "../types/dataset";
+import { BasemapMode, DamagePoint, DatasetConfig, IncidentAnnotation, MapNote } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
-import { cities as cityConfigs, CityConfig } from "../config/cities";
-import { hexToRgba, escapeHtml } from "../utils/damage";
+import { CityConfig } from "../config/cities";
+import { escapeHtml } from "../utils/damage";
 import { getOSMClass, getSemanticColor, isSemanticLayer, semanticColors, StyleLayerLike } from "../utils/osm";
-
-const ESRI_WORLD_IMAGERY_URL =
-  "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-
-type IncidentAnnotation = {
-  priority: boolean;
-  notes: IncidentNote[];
-};
+import {
+  CITY_OUTLINE_CASING_LAYER_ID,
+  CITY_OUTLINE_LAYER_ID,
+  CITY_OUTLINE_SOURCE_ID,
+  DAMAGE_POINT_LAYER_ID,
+  ResetViewControl,
+  cityLabelLayer,
+  cityOutlineCollection,
+  damagePointLayers,
+  imageryLayers,
+  noteLayer,
+} from "./mapLayers";
 
 type MapViewProps = {
   dataset: DatasetConfig;
   points: DamagePoint[];
   basemapMode: BasemapMode;
-  segmentationEnabled: boolean;
+  showPoints: boolean;
   mapNotes: MapNote[];
   selectedPoint: DamagePoint | null;
   rawRasterUrl?: string;
-  segmentationVectorUrl?: string;
-  temporalState: TemporalState;
   categoryColors: CategoryColors;
   incidentAnnotations: Record<string, IncidentAnnotation>;
   onTogglePriority: (pointId: string) => void;
@@ -51,43 +45,10 @@ type MapViewProps = {
   dataLoading: boolean;
 };
 
-const OSM_ATTRIBUTION = "© OpenStreetMap contributors © CARTO";
 const VOYAGER_STYLE_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
-
-maplibregl.setWorkerUrl(workerUrl);
-const DEFAULT_SATELLITE_URL = "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const CITY_OUTLINE_SOURCE_ID = "city-outlines-source";
-const CITY_OUTLINE_CASING_LAYER_ID = "city-outlines-casing-layer";
-const CITY_OUTLINE_LAYER_ID = "city-outlines-layer";
-const INACTIVE_OUTLINE_COLOR = "rgba(255, 255, 255, 0.85)";
-const OUTLINE_CASING_COLOR = "rgba(4, 11, 19, 0.6)";
 const LOAD_SAFETY_TIMEOUT_MS = 15000;
 
-const cityOutlineCollection = (activeCityId: string) => ({
-  type: "FeatureCollection" as const,
-  features: cityConfigs.map((city) => ({
-    type: "Feature" as const,
-    properties: {
-      cityId: city.id,
-      color: city.id === activeCityId ? city.accent : INACTIVE_OUTLINE_COLOR,
-      width: city.id === activeCityId ? 2 : 1,
-      casingColor: OUTLINE_CASING_COLOR,
-      casingWidth: (city.id === activeCityId ? 2 : 1) + 1,
-    },
-    geometry: {
-      type: "Polygon" as const,
-      coordinates: [
-        [
-          [city.bbox[0], city.bbox[1]],
-          [city.bbox[2], city.bbox[1]],
-          [city.bbox[2], city.bbox[3]],
-          [city.bbox[0], city.bbox[3]],
-          [city.bbox[0], city.bbox[1]],
-        ],
-      ],
-    },
-  })),
-});
+maplibregl.setWorkerUrl(workerUrl);
 
 const legendItems: Array<{ label: string; color: string }> = [
   { label: "Buildings", color: semanticColors.building },
@@ -99,49 +60,14 @@ const legendItems: Array<{ label: string; color: string }> = [
   // { label: "Airports", color: semanticColors.airport },   // not use for now
 ];
 
-const RESET_VIEW_ICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
-
-class ResetViewControl implements maplibregl.IControl {
-  constructor(
-    private readonly center: [number, number],
-    private readonly zoom: number,
-  ) {}
-
-  onAdd(map: maplibregl.Map): HTMLElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "reset-view-button";
-    button.setAttribute("aria-label", "Reset map view to origin");
-    button.title = "Reset view to origin";
-    button.innerHTML = RESET_VIEW_ICON_SVG;
-    button.addEventListener("click", () => {
-      map.easeTo({ center: this.center, zoom: this.zoom, duration: 800, essential: true });
-    });
-
-    const container = document.createElement("div");
-    container.className = "maplibregl-ctrl maplibregl-ctrl-group";
-    container.appendChild(button);
-    return container;
-  }
-
-  onRemove(): void {}
-}
-
-const toNoteLabel = (note: MapNote) => {
-  return note.text.trim().slice(0, 1).toUpperCase() || "N";
-};
-
 function MapView({
   dataset,
   points,
   basemapMode,
-  segmentationEnabled,
+  showPoints,
   mapNotes,
   selectedPoint,
   rawRasterUrl,
-  segmentationVectorUrl,
-  temporalState,
   categoryColors,
   incidentAnnotations,
   onTogglePriority,
@@ -198,7 +124,7 @@ function MapView({
       const x = event.originalEvent.clientX - rect.left;
       const y = event.originalEvent.clientY - rect.top;
       const hit = overlayRef.current?.pickObject({ x, y });
-      if (hit && hit.layer?.id === "damage-point-layer" && hit.object) {
+      if (hit && hit.layer?.id === DAMAGE_POINT_LAYER_ID && hit.object) {
         setContextMenu({ x, y, point: hit.object as DamagePoint });
         return;
       }
@@ -216,7 +142,7 @@ function MapView({
       const x = event.originalEvent.clientX - rect.left;
       const y = event.originalEvent.clientY - rect.top;
       const hit = overlayRef.current?.pickObject({ x, y });
-      if (hit && hit.layer?.id === "damage-point-layer") {
+      if (hit && hit.layer?.id === DAMAGE_POINT_LAYER_ID) {
         return;
       }
 
@@ -246,7 +172,7 @@ function MapView({
       if (!map.getSource(CITY_OUTLINE_SOURCE_ID)) {
         map.addSource(CITY_OUTLINE_SOURCE_ID, {
           type: "geojson",
-          data: cityOutlineCollection(activeCityId),
+          data: cityOutlineCollection(cities, activeCityId),
         });
       }
       if (!map.getLayer(CITY_OUTLINE_CASING_LAYER_ID)) {
@@ -341,7 +267,7 @@ function MapView({
     }
     const source = map.getSource(CITY_OUTLINE_SOURCE_ID);
     if (source && "setData" in source) {
-      (source as maplibregl.GeoJSONSource).setData(cityOutlineCollection(activeCityId));
+      (source as maplibregl.GeoJSONSource).setData(cityOutlineCollection(cities, activeCityId));
     }
   }, [activeCityId, mapReady]);
 
@@ -464,163 +390,33 @@ function MapView({
       return;
     }
 
-    const layers = [];
+    const setCursor = (info: { object?: unknown }) => {
+      map.getCanvas().style.cursor = info.object ? "pointer" : "";
+    };
 
-    const satelliteTileUrl = rawRasterUrl && rawRasterUrl.includes("{z}") ? rawRasterUrl : null;
-    if (basemapMode === "satellite" && satelliteTileUrl) {
-      layers.push(
-        new TileLayer({
-          id: "satellite-tile-layer",
-          data: satelliteTileUrl,
-          minZoom: 8,
-          maxZoom: 18,
-          renderSubLayers: (props) => {
-            const image = props.data as HTMLImageElement | null;
-            const tile = props.tile;
-            if (!image || !tile?.bbox) return null;
-            const b = tile.bbox as { west: number; south: number; east: number; north: number };
-            return new BitmapLayer({
-              id: `${props.id}-img`,
-              image,
-              bounds: [b.west, b.south, b.east, b.north],
-              opacity: 1,
-              pickable: false,
-            });
-          },
-        }),
-      );
-    }
-
-    const nonTemplatedUrl = rawRasterUrl && !rawRasterUrl.includes("{z}") ? rawRasterUrl : null;
-    if (basemapMode === "satellite" && nonTemplatedUrl) {
-      layers.push(
-        new BitmapLayer({
-          id: `satellite-bitmap-layer-${temporalState}`,
-          image: nonTemplatedUrl,
-          bounds: activeBounds,
-          opacity: 1,
-          pickable: false,
-        }),
-      );
-    }
-
-    const pointLayer = new ScatterplotLayer<DamagePoint>({
-      id: "damage-point-layer",
-      data: points,
-      getPosition: (item) => item.geometry.coordinates,
-      getFillColor: (item) => hexToRgba(categoryColors[item.properties.class], 220),
-      getRadius: 5,
-      radiusUnits: "pixels",
-      radiusMinPixels: 3,
-      radiusMaxPixels: 10,
-      stroked: true,
-      getLineColor: [255, 255, 255, 220],
-      lineWidthUnits: "pixels",
-      getLineWidth: 1.5,
-      updateTriggers: {
-        getFillColor: categoryColors,
-      },
-      pickable: true,
-      onHover: (info) => {
-        map.getCanvas().style.cursor = info.object ? "pointer" : "";
-      },
-      onClick: (info) => {
-        if (!info.object) {
-          return;
-        }
-        onSelectPoint(info.object);
-      },
-    });
-
-    const priorityLayer = new ScatterplotLayer<DamagePoint>({
-      id: "priority-ring-layer",
-      data: points.filter((point) => incidentAnnotations[point.properties.id]?.priority),
-      getPosition: (item) => item.geometry.coordinates,
-      getRadius: 8,
-      radiusUnits: "pixels",
-      radiusMinPixels: 4,
-      radiusMaxPixels: 14,
-      filled: false,
-      stroked: true,
-      getLineColor: [242, 169, 59, 230],
-      lineWidthUnits: "pixels",
-      lineWidthMinPixels: 3,
-    });
-
-    if (segmentationEnabled) {
-      layers.push(pointLayer, priorityLayer);
-    }
-
-    const notesLayer = new TextLayer<MapNote>({
-      id: "map-note-layer",
-      data: mapNotes,
-      getPosition: (note) => note.coordinates,
-      getText: (note) => toNoteLabel(note),
-      getSize: 20,
-      sizeUnits: "pixels",
-      getColor: [255, 255, 255, 255],
-      getBackgroundColor: [37, 99, 235, 230],
-      background: true,
-      backgroundPadding: [6, 6, 6, 6],
-      fontWeight: 700,
-      pickable: true,
-      onHover: (info) => {
-        map.getCanvas().style.cursor = info.object ? "pointer" : "";
-      },
-      onClick: (info) => {
-        if (!info.object) {
-          return;
-        }
-        const note = info.object as MapNote;
-        popupRef.current?.remove();
-        popupRef.current = new maplibregl.Popup({ closeButton: true, closeOnClick: true })
-          .setLngLat(note.coordinates)
-          .setHTML(
-            `<strong>Map note</strong><br/>${escapeHtml(note.text)}<br/><em>${escapeHtml(note.timestamp)}</em>`
-          )
-          .addTo(map);
-      },
-    });
-
-    const cityLabelLayer = new TextLayer<CityConfig>({
-      id: "city-label-layer",
-      data: cities,
-      getPosition: (city) => [
-        city.bbox[0],
-        city.bbox[1],
-      ],
-      getText: (city) => city.name,
-      getColor: [233, 242, 248, 160],
-      background: true,
-      getBackgroundColor: [9, 22, 35, 160],
-      getSize: 10,
-      sizeUnits: "pixels",
-      backgroundPadding: [3, 2, 3, 2],
-      pickable: false,
-      characterSet: "auto",
-      getTextAnchor: "start" as const,
-      getAlignmentBaseline: "bottom" as const,
-    });
-
-    const selectedLayer = new ScatterplotLayer<DamagePoint>({
-      id: "selected-point-ring-layer",
-      data: selectedPoint ? [selectedPoint] : [],
-      getPosition: (item) => item.geometry.coordinates,
-      getRadius: 8,
-      radiusUnits: "pixels",
-      radiusMinPixels: 4,
-      radiusMaxPixels: 14,
-      filled: false,
-      stroked: true,
-      getLineColor: [86, 200, 216, 245],
-      lineWidthUnits: "pixels",
-      lineWidthMinPixels: 2,
-    });
+    const showNote = (note: MapNote) => {
+      popupRef.current?.remove();
+      popupRef.current = new maplibregl.Popup({ closeButton: true, closeOnClick: true })
+        .setLngLat(note.coordinates)
+        .setHTML(`<strong>Map note</strong><br/>${escapeHtml(note.text)}<br/><em>${escapeHtml(note.timestamp)}</em>`)
+        .addTo(map);
+    };
 
     overlay.setProps({
       layers: [
-        ...layers,
-        cityLabelLayer,
+        ...(basemapMode === "satellite" ? imageryLayers(rawRasterUrl, activeBounds) : []),
+        ...(showPoints
+          ? damagePointLayers({
+              points,
+              selectedPoint,
+              categoryColors,
+              annotations: incidentAnnotations,
+              onHover: setCursor,
+              onSelect: onSelectPoint,
+            })
+          : []),
+        noteLayer(mapNotes, setCursor, showNote),
+        cityLabelLayer(cities),
       ],
       getTooltip: ({ object }) => {
         if (!object) {
@@ -641,7 +437,7 @@ function MapView({
       },
     });
   }, [
-    segmentationEnabled,
+    showPoints,
     points,
     mapNotes,
     selectedPoint,
@@ -650,7 +446,6 @@ function MapView({
     rawRasterUrl,
     activeBounds,
     basemapMode,
-    temporalState,
     categoryColors,
     incidentAnnotations,
     cities,
@@ -686,7 +481,6 @@ function MapView({
     }
 
     const [lon, lat] = selectedPoint.geometry.coordinates;
-    const segmentationHint = segmentationVectorUrl ? `<br/>Segmentation: ${escapeHtml(segmentationVectorUrl)}` : "";
     const annotation = incidentAnnotations[selectedPoint.properties.id];
     const priorityHint = annotation?.priority ? "<br/><strong>PRIORITY</strong>" : "";
     const notesHtml = (annotation?.notes ?? [])
@@ -700,10 +494,10 @@ function MapView({
         `<strong>${escapeHtml(selectedPoint.properties.class)}</strong>${priorityHint}<br/>` +
           `Severity: ${selectedPoint.properties.severity.toFixed(2)}<br/>` +
           `Status: ${escapeHtml(selectedPoint.properties.status)}<br/>` +
-          `Updated: ${escapeHtml(selectedPoint.properties.timestamp)}${notesSection}${segmentationHint}`
+          `Updated: ${escapeHtml(selectedPoint.properties.timestamp)}${notesSection}`
       )
       .addTo(map);
-  }, [selectedPoint, segmentationVectorUrl, incidentAnnotations]);
+  }, [selectedPoint, incidentAnnotations]);
 
   return (
     <div className="map-wrapper">

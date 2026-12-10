@@ -1,0 +1,11 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.58, 39.66]}, "properties": {"id": "ou-201", "class": "fallen_tree", "severity": 0.68, "status": "active", "description": "Eucalyptus across footpath near castle slope.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.56, 39.65]}, "properties": {"id": "ou-202", "class": "fallen_tree", "severity": 0.52, "status": "resolved", "description": "Sectioned and hauled away.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.59, 39.65]}, "properties": {"id": "ou-203", "class": "damaged_house", "severity": 0.77, "status": "active", "description": "Roof sheeting peeled back over living room.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.57, 39.67]}, "properties": {"id": "ou-204", "class": "damaged_house", "severity": 0.44, "status": "resolved", "description": "Patched with tarp; mason scheduled.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.555, 39.655]}, "properties": {"id": "ou-205", "class": "broken_light", "severity": 0.58, "status": "active", "description": "Column leaning over sidewalk by school.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.585, 39.645]}, "properties": {"id": "ou-206", "class": "blocked_road", "severity": 0.61, "status": "active", "description": "Fallen branches narrowing rural road to one lane.", "timestamp": "2026-01-27T18:00:00Z"}}
+  ]
+}

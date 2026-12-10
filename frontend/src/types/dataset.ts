@@ -5,20 +5,15 @@ export type DamageClass =
   | "wildfire_hazard"
   | "blocked_road";
 
-export type LayerMode = "raw" | "segmentation" | "split";
 export type BasemapMode = "map" | "satellite" | "osm";
-export type TemporalState = "pre" | "post";
 
 export type CitySatelliteSource = "sentinel-2-rgb" | "sentinel-2-swir" | "sentinel-2-cir" | "sentinel-2-ndvi" | "esri";
-export type SatelliteProvider = "esri" | "sar" | "custom";
-export type SegmentationSource = "osm-vector" | "none";
 
 export interface DatasetVariant {
   id: string;
   label: string;
   date: string;
   rawRasterUrl?: string;
-  segmentationVectorUrl?: string;
   bounds?: [number, number, number, number];
 }
 
@@ -74,19 +69,10 @@ export interface DatasetConfig {
   zoom: number;
   description: string;
   rawRasterUrl?: string;
-  segmentationVectorUrl?: string;
-  satelliteProvider?: SatelliteProvider;
-  customRasterUrl?: string;
-  segmentationSource?: SegmentationSource;
   variants: DatasetVariant[];
   defaultVariantId: string;
   bounds?: [number, number, number, number];
   timeline?: TimelineWindow;
-  imageUrls?: {
-    pre?: string;
-    post?: string;
-  };
-  defaultPoints: DamagePoint[];
 }
 
 export interface MapNote {
@@ -101,3 +87,8 @@ export interface IncidentNote {
   text: string;
   timestamp: string;
 }
+
+export type IncidentAnnotation = {
+  priority: boolean;
+  notes: IncidentNote[];
+};

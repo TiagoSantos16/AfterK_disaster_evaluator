@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import json
+from pathlib import Path
 
 from app.schemas.damage import DatasetConfig, DamagePoint, TimelineConfig
 
@@ -30,6 +31,14 @@ def _damage_point(
     )
 
 
+DEMO_DIR = Path(__file__).resolve().parents[3] / "data" / "demo"
+
+
+def _load_points(zone: str) -> list[DamagePoint]:
+    collection = json.loads((DEMO_DIR / f"{zone}.geojson").read_text(encoding="utf-8"))
+    return [DamagePoint.model_validate(feature) for feature in collection["features"]]
+
+
 DATASETS: list[DatasetConfig] = [
     DatasetConfig(
         id="marinha-grande-storm",
@@ -41,62 +50,7 @@ DATASETS: list[DatasetConfig] = [
         rawRasterUrl="https://tile.openstreetmap.org/{z}/{x}/{y}.png",
         bounds=(-9.051361, 39.717751, -8.76709, 39.783213),
         timeline=TimelineConfig(start="2026-01-18", eventDate="2026-01-27", end="2026-03-17"),
-        defaultPoints=[
-            _damage_point(
-                "mg-001",
-                "fallen_tree",
-                (-8.9345, 39.7506),
-                0.76,
-                "active",
-                "Large eucalyptus down across bike lane and shoulder.",
-                "2026-07-22T22:17:00Z",
-            ),
-            _damage_point(
-                "mg-002",
-                "fallen_tree",
-                (-8.9289, 39.7469),
-                0.58,
-                "resolved",
-                "Branch debris removed, remaining stump hazard marked.",
-                "2026-07-22T20:12:00Z",
-            ),
-            _damage_point(
-                "mg-003",
-                "damaged_house",
-                (-8.9327, 39.7522),
-                0.88,
-                "active",
-                "Roof tile uplift with partial rain ingress.",
-                "2026-07-22T23:02:00Z",
-            ),
-            _damage_point(
-                "mg-004",
-                "damaged_house",
-                (-8.9268, 39.7483),
-                0.43,
-                "resolved",
-                "Temporary tarp and electrical inspection complete.",
-                "2026-07-22T19:21:00Z",
-            ),
-            _damage_point(
-                "mg-005",
-                "broken_light",
-                (-8.9297, 39.7449),
-                0.62,
-                "active",
-                "Street light pole tilted after transformer surge.",
-                "2026-07-22T21:05:00Z",
-            ),
-            _damage_point(
-                "mg-006",
-                "broken_light",
-                (-8.9374, 39.7478),
-                0.39,
-                "resolved",
-                "Lamp head replaced, line restored.",
-                "2026-07-22T18:50:00Z",
-            ),
-        ],
+        defaultPoints=_load_points("marinha-grande"),
     ),
     DatasetConfig(
         id="leiria-fuel-risk",
@@ -158,6 +112,3 @@ def get_dataset_or_none(dataset_id: str) -> DatasetConfig | None:
             return dataset
     return None
 
-
-def utc_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

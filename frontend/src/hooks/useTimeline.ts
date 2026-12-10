@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { TimelineScene, TimelineWindow } from "../types/dataset";
+import { TimelineScene, TimelineStatus, TimelineWindow } from "../types/dataset";
 import { fixedDatesToScenes } from "../utils/timeline";
-
-export type TimelineStatus = "loading" | "live" | "fallback";
 
 export type TimelineState = {
   status: TimelineStatus;

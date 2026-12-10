@@ -5,6 +5,9 @@ export default defineConfig({
   base: "./",
   envDir: "..",
   plugins: [react()],
+  server: {
+    fs: { allow: [".."] },
+  },
   optimizeDeps: {
     exclude: ['maplibre-gl-worker.mjs', 'maplibre-gl']
   },

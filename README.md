@@ -18,7 +18,7 @@ The demo ships with satellite images downloaded ahead of time, so every zone and
 
 ### Run locally
 
-You need Python 3.11+ and Node 20+.
+You need Python 3.11+ and Node 22+.
 
 **Frontend** (no backend required — falls back to demo data):
 

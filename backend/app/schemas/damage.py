@@ -13,8 +13,6 @@ DamageClass = Literal[
     "blocked_road",
 ]
 
-LayerMode = Literal["raw", "segmentation", "split"]
-
 
 class PointGeometry(BaseModel):
     type: Literal["Point"] = "Point"

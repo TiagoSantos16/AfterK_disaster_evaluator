@@ -1,36 +1,37 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { datasets as initialDatasets, getDefaultDataset } from "./config/datasets";
 import { CategoryColors, loadCategoryColors, saveCategoryColors } from "./config/categoryColors";
 import { collectRasterBlobUrls, filterVisiblePoints } from "./utils/damage";
-import { cities, findCity, CityConfig, CitySatelliteSource, SOURCE_LABELS, isSentinelSource, isDemoSourceAvailable } from "./config/cities";
+import { cities, findCity, isSentinelSource, isDemoSourceAvailable } from "./config/cities";
 import { stopsFromScenes } from "./utils/timeline";
 import { useTimeline } from "./hooks/useTimeline";
+import { useIncidents } from "./hooks/useIncidents";
 import TimelineBar from "./components/TimelineBar";
-import MapView from "./components/MapView";
 import NoteModal from "./components/NoteModal";
 import IncidentNoteModal from "./components/IncidentNoteModal";
-import SettingsModal from "./components/SettingsModal";
 import Sidebar from "./components/Sidebar";
-import "./styles.css";
+import "./styles/base.css";
+import "./styles/sidebar.css";
+import "./styles/modals.css";
+import "./styles/timeline.css";
+import "./styles/responsive.css";
 import {
   BasemapMode,
+  CitySatelliteSource,
   DamageClass,
   DamagePoint,
   DatasetConfig,
   DatasetVariant,
   IncidentNote,
   MapNote,
-  TemporalState,
   TimelineStop,
 } from "./types/dataset";
 
-type DamageFilters = Record<DamageClass, boolean>;
+const MapView = lazy(() => import("./components/MapView"));
+const SettingsModal = lazy(() => import("./components/SettingsModal"));
 
-type IncidentAnnotation = {
-  priority: boolean;
-  notes: IncidentNote[];
-};
+type DamageFilters = Record<DamageClass, boolean>;
 
 const ESRI_WORLD_IMAGERY_URL =
   "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
@@ -60,18 +61,15 @@ function App() {
   const [basemapMode, setBasemapMode] = useState<BasemapMode>("map");
   const [activeCityId, setActiveCityId] = useState<string>("marinha-grande");
   const [source, setSource] = useState<CitySatelliteSource>("sentinel-2-rgb");
-  const [temporalState, setTemporalState] = useState<TemporalState>("post");
   const [activeFilters, setActiveFilters] = useState<DamageFilters>(initialFilters);
   const [categoryColors, setCategoryColors] = useState<CategoryColors>(() => loadCategoryColors());
   const [selectedPoint, setSelectedPoint] = useState<DamagePoint | null>(null);
-  const [mapNotes, setMapNotes] = useState<MapNote[]>([]);
   const [newNoteForm, setNewNoteForm] = useState<{ coordinates: [number, number] } | null>(null);
-  const [incidentAnnotations, setIncidentAnnotations] = useState<Record<string, IncidentAnnotation>>({});
-  const [removedIncidentIds, setRemovedIncidentIds] = useState<ReadonlySet<string>>(new Set());
   const [incidentNoteForm, setIncidentNoteForm] = useState<{ point: DamagePoint } | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
-  const [segmentationEnabled, setSegmentationEnabled] = useState<boolean>(false);
+  const [showPoints, setShowPoints] = useState<boolean>(false);
+  const incidents = useIncidents();
 
   const activeDataset = useMemo(
     () => findDataset(availableDatasets, activeDatasetId),
@@ -106,14 +104,13 @@ function App() {
 
   useEffect(() => {
     setSelectedPoint(null);
-    setRemovedIncidentIds(new Set());
   }, [activeCityId]);
 
   useEffect(() => {
-    if (timeline.status !== "live" || activeSceneDate || timeline.scenes.length === 0) {
+    if (timeline.status === "loading" || activeSceneDate || timeline.scenes.length === 0) {
       return;
     }
-    const eventDate = timeline.window?.eventDate;
+    const eventDate = timeline.window?.eventDate ?? activeDataset.timeline?.eventDate;
     const targetMs = eventDate ? Date.parse(`${eventDate}T00:00:00Z`) : Number.NaN;
     const best = timeline.scenes.reduce(
       (bestScene, scene) => {
@@ -133,7 +130,7 @@ function App() {
       timeline.scenes[0]
     );
     setActiveSceneDate(best.date);
-  }, [timeline.status, timeline.scenes, timeline.window?.eventDate, activeSceneDate]);
+  }, [timeline.status, timeline.scenes, timeline.window?.eventDate, activeDataset.timeline?.eventDate, activeSceneDate]);
 
   const handleSourceChange = useCallback((next: CitySatelliteSource) => {
     setSource(next);
@@ -141,17 +138,17 @@ function App() {
   }, []);
 
   const visiblePoints = useMemo(() => {
-    return filterVisiblePoints(activeCity?.defaultPoints ?? [], activeFilters, removedIncidentIds);
-  }, [activeCity?.defaultPoints, activeFilters, removedIncidentIds]);
+    return filterVisiblePoints(activeCity?.defaultPoints ?? [], activeFilters, incidents.removedIds);
+  }, [activeCity?.defaultPoints, activeFilters, incidents.removedIds]);
 
   const sentinelBand = source === "sentinel-2-swir" ? "swir" : source === "sentinel-2-cir" ? "cire" : source === "sentinel-2-ndvi" ? "ndvi" : "truecolor";
 
   const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-  const isDemo = !API_BASE;
+  const isDemo = !API_BASE || timeline.status === "fallback";
 
   const activeRasterUrl =
     isSentinelSource(source) && selectedScene && activeSceneDate && activeCity?.bbox
-      ? API_BASE
+      ? !isDemo
         ? `${API_BASE}/api/v1/imagery/sentinel2/${activeSceneDate}.png?bbox=${activeCity.bbox.join(",")}&bands=${sentinelBand}`
         : isDemoSourceAvailable(source)
           ? `imagery/${activeCity.id}_${sentinelBand}_${activeSceneDate}.png`
@@ -211,7 +208,7 @@ function App() {
   };
 
   const handleSaveNote = (note: MapNote) => {
-    setMapNotes((current) => [...current, note]);
+    incidents.addMapNote(note);
     setNewNoteForm(null);
   };
 
@@ -220,59 +217,49 @@ function App() {
   };
 
   const handleSaveIncidentNote = (point: DamagePoint, note: IncidentNote) => {
-    setIncidentAnnotations((previous) => {
-      const current = previous[point.properties.id] ?? { priority: false, notes: [] };
-      return { ...previous, [point.properties.id]: { ...current, notes: [...current.notes, note] } };
-    });
+    incidents.addIncidentNote(point.properties.id, note);
     setIncidentNoteForm(null);
   };
 
-  const handleTogglePriority = (pointId: string) => {
-    setIncidentAnnotations((previous) => {
-      const current = previous[pointId] ?? { priority: false, notes: [] };
-      return { ...previous, [pointId]: { ...current, priority: !current.priority } };
-    });
-  };
-
   const handleRemoveIncident = (pointId: string) => {
-    setRemovedIncidentIds((previous) => new Set(previous).add(pointId));
+    incidents.removeIncident(pointId);
     setSelectedPoint((current) => (current && current.properties.id === pointId ? null : current));
   };
 
   return (
     <div className="app-shell">
-      <MapView
-        dataset={activeDataset}
-        points={visiblePoints}
-        basemapMode={basemapMode}
-        segmentationEnabled={segmentationEnabled}
-        selectedPoint={selectedPoint}
-        mapNotes={mapNotes}
-        rawRasterUrl={activeRasterUrl}
-        segmentationVectorUrl={undefined}
-        temporalState={temporalState}
-        categoryColors={categoryColors}
-        incidentAnnotations={incidentAnnotations}
-        onTogglePriority={handleTogglePriority}
-        onRequestAddIncidentNote={handleRequestIncidentNote}
-        onRemoveIncident={handleRemoveIncident}
-        onRequestAddNote={handleRequestAddNote}
-        onSelectPoint={setSelectedPoint}
-        cities={cities}
-        activeCityId={activeCityId}
-        onCitySelect={setActiveCityId}
-        dataLoading={timeline.status === "loading"}
-      />
+      <Suspense fallback={<div className="map-wrapper" />}>
+        <MapView
+          dataset={activeDataset}
+          points={visiblePoints}
+          basemapMode={basemapMode}
+          showPoints={showPoints}
+          selectedPoint={selectedPoint}
+          mapNotes={incidents.mapNotes}
+          rawRasterUrl={activeRasterUrl}
+          categoryColors={categoryColors}
+          incidentAnnotations={incidents.annotations}
+          onTogglePriority={incidents.togglePriority}
+          onRequestAddIncidentNote={handleRequestIncidentNote}
+          onRemoveIncident={handleRemoveIncident}
+          onRequestAddNote={handleRequestAddNote}
+          onSelectPoint={setSelectedPoint}
+          cities={cities}
+          activeCityId={activeCityId}
+          onCitySelect={setActiveCityId}
+          dataLoading={timeline.status === "loading"}
+        />
+      </Suspense>
 
-<Sidebar
+      <Sidebar
         datasets={availableDatasets}
         activeDataset={activeDataset}
         basemapMode={basemapMode}
         activeFilters={activeFilters}
         points={visiblePoints}
-        mapNotes={mapNotes}
+        mapNotes={incidents.mapNotes}
         selectedPoint={selectedPoint}
-        incidentAnnotations={incidentAnnotations}
+        incidentAnnotations={incidents.annotations}
         collapsed={sidebarCollapsed}
         categoryColors={categoryColors}
         timelineStatus={timeline.status}
@@ -286,8 +273,8 @@ function App() {
         demoMode={isDemo}
         activeCityId={activeCityId}
         onCitySelect={setActiveCityId}
-        segmentationEnabled={segmentationEnabled}
-        onSegmentationToggle={setSegmentationEnabled}
+        showPoints={showPoints}
+        onShowPointsToggle={setShowPoints}
       />
 
       <TimelineBar
@@ -310,11 +297,13 @@ function App() {
       </button>
 
       {settingsOpen && (
-        <SettingsModal
-          datasets={availableDatasets}
-          onClose={() => setSettingsOpen(false)}
-          onSaveDataset={handleSaveDataset}
-        />
+        <Suspense fallback={null}>
+          <SettingsModal
+            datasets={availableDatasets}
+            onClose={() => setSettingsOpen(false)}
+            onSaveDataset={handleSaveDataset}
+          />
+        </Suspense>
       )}
 
       {newNoteForm && (

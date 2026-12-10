@@ -1,0 +1,11 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.83, 39.745]}, "properties": {"id": "lr-101", "class": "fallen_tree", "severity": 0.71, "status": "active", "description": "Pine snapped across Rua do Bairro, lane blocked.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.78, 39.76]}, "properties": {"id": "lr-102", "class": "fallen_tree", "severity": 0.55, "status": "resolved", "description": "Trunk cleared by municipal crew.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.81, 39.73]}, "properties": {"id": "lr-103", "class": "damaged_house", "severity": 0.82, "status": "active", "description": "Chimney collapse through garage roof.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.77, 39.72]}, "properties": {"id": "lr-104", "class": "damaged_house", "severity": 0.47, "status": "resolved", "description": "Shutter and gutter repairs finished.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.84, 39.72]}, "properties": {"id": "lr-105", "class": "broken_light", "severity": 0.6, "status": "active", "description": "Lantern hanging from cable after gusts.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.79, 39.7]}, "properties": {"id": "lr-106", "class": "blocked_road", "severity": 0.65, "status": "active", "description": "Downed limb blocking service road entrance.", "timestamp": "2026-01-27T18:00:00Z"}}
+  ]
+}

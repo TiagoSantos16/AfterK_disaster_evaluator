@@ -1,3 +1,3 @@
-from .damage import DatasetConfig, DamageClass, DamagePoint, LayerMode
+from .damage import DatasetConfig, DamageClass, DamagePoint
 
-__all__ = ["DamageClass", "LayerMode", "DamagePoint", "DatasetConfig"]
+__all__ = ["DamageClass", "DamagePoint", "DatasetConfig"]

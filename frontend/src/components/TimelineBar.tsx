@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
-import { TimelineScene, TimelineStop } from "../types/dataset";
-import { CitySatelliteSource } from "../config/cities";
+import { CitySatelliteSource, TimelineScene, TimelineStop } from "../types/dataset";
 import { dayRangeForScenes, fractionForDate, nearestSceneForFraction, parseDateIso } from "../utils/timeline";
 
 type TimelineBarProps = {

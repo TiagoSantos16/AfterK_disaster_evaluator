@@ -1,0 +1,11 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9345, 39.7506]}, "properties": {"id": "mg-001", "class": "fallen_tree", "severity": 0.76, "status": "active", "description": "Large eucalyptus down across bike lane and shoulder.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9289, 39.7469]}, "properties": {"id": "mg-002", "class": "fallen_tree", "severity": 0.58, "status": "resolved", "description": "Branch debris removed, remaining stump hazard marked.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9327, 39.7522]}, "properties": {"id": "mg-003", "class": "damaged_house", "severity": 0.88, "status": "active", "description": "Roof tile uplift with partial rain ingress.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9268, 39.7483]}, "properties": {"id": "mg-004", "class": "damaged_house", "severity": 0.43, "status": "resolved", "description": "Temporary tarp and electrical inspection complete.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9297, 39.7449]}, "properties": {"id": "mg-005", "class": "broken_light", "severity": 0.62, "status": "active", "description": "Street light pole tilted after transformer surge.", "timestamp": "2026-01-27T18:00:00Z"}},
+    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-8.9374, 39.7478]}, "properties": {"id": "mg-006", "class": "broken_light", "severity": 0.39, "status": "resolved", "description": "Lamp head replaced, line restored.", "timestamp": "2026-01-27T18:00:00Z"}}
+  ]
+}
