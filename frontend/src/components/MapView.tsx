@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "../styles/map.css";
 
-import { BasemapMode, DamagePoint, DatasetConfig, IncidentAnnotation, MapNote } from "../types/dataset";
+import { BasemapMode, DamagePoint, DatasetConfig, IncidentAnnotation, MapNote, ZoneLayers } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
 import { CityConfig } from "../config/cities";
 import { escapeHtml } from "../utils/damage";
@@ -22,6 +22,8 @@ import {
   damagePointLayers,
   imageryLayers,
   noteLayer,
+  zoneDamageLayers,
+  zoneDamageTooltip,
 } from "./mapLayers";
 
 type MapViewProps = {
@@ -43,6 +45,7 @@ type MapViewProps = {
   activeCityId: string;
   onCitySelect: (id: string) => void;
   dataLoading: boolean;
+  zoneLayers: ZoneLayers;
 };
 
 const VOYAGER_STYLE_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
@@ -79,6 +82,7 @@ function MapView({
   activeCityId,
   onCitySelect,
   dataLoading,
+  zoneLayers,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -405,6 +409,7 @@ function MapView({
     overlay.setProps({
       layers: [
         ...(basemapMode === "satellite" ? imageryLayers(rawRasterUrl, activeBounds) : []),
+        ...zoneDamageLayers(zoneLayers, setCursor),
         ...(showPoints
           ? damagePointLayers({
               points,
@@ -418,9 +423,14 @@ function MapView({
         noteLayer(mapNotes, setCursor, showNote),
         cityLabelLayer(cities),
       ],
-      getTooltip: ({ object }) => {
+      getTooltip: ({ object, layer }) => {
         if (!object) {
           return null;
+        }
+
+        const zoneText = zoneDamageTooltip(layer?.id, object.properties ?? {});
+        if (zoneText) {
+          return { text: zoneText };
         }
 
         if ("text" in object && "coordinates" in object && !("geometry" in object)) {
@@ -449,6 +459,7 @@ function MapView({
     categoryColors,
     incidentAnnotations,
     cities,
+    zoneLayers,
   ]);
 
   useEffect(() => {

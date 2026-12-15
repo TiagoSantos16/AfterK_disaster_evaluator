@@ -7,6 +7,7 @@ import { cities, findCity, isSentinelSource, isDemoSourceAvailable } from "./con
 import { stopsFromScenes } from "./utils/timeline";
 import { useTimeline } from "./hooks/useTimeline";
 import { useIncidents } from "./hooks/useIncidents";
+import { useZoneLayers } from "./hooks/useZoneLayers";
 import TimelineBar from "./components/TimelineBar";
 import NoteModal from "./components/NoteModal";
 import IncidentNoteModal from "./components/IncidentNoteModal";
@@ -25,6 +26,8 @@ import {
   DatasetVariant,
   IncidentNote,
   MapNote,
+  OverlayKey,
+  Overlays,
   TimelineStop,
 } from "./types/dataset";
 
@@ -35,6 +38,11 @@ type DamageFilters = Record<DamageClass, boolean>;
 
 const ESRI_WORLD_IMAGERY_URL =
   "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+
+const initialOverlays: Overlays = {
+  forestDamage: false,
+  detectedDamage: false,
+};
 
 const initialFilters: DamageFilters = {
   fallen_tree: true,
@@ -70,6 +78,8 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   const [showPoints, setShowPoints] = useState<boolean>(false);
   const incidents = useIncidents();
+  const [overlays, setOverlays] = useState<Overlays>(initialOverlays);
+  const zone = useZoneLayers(activeCityId, overlays);
 
   const activeDataset = useMemo(
     () => findDataset(availableDatasets, activeDatasetId),
@@ -84,7 +94,8 @@ function App() {
     import.meta.env.VITE_API_BASE_URL,
     true,
     activeCity?.bbox ? [...activeCity.bbox] : null,
-    source
+    source,
+    activeCity?.captureDates
   );
   const timelineStops: TimelineStop[] = useMemo(
     () => stopsFromScenes(timeline.scenes),
@@ -107,7 +118,7 @@ function App() {
   }, [activeCityId]);
 
   useEffect(() => {
-    if (timeline.status === "loading" || activeSceneDate || timeline.scenes.length === 0) {
+    if (timeline.status === "loading" || selectedScene || timeline.scenes.length === 0) {
       return;
     }
     const eventDate = timeline.window?.eventDate ?? activeDataset.timeline?.eventDate;
@@ -130,7 +141,7 @@ function App() {
       timeline.scenes[0]
     );
     setActiveSceneDate(best.date);
-  }, [timeline.status, timeline.scenes, timeline.window?.eventDate, activeDataset.timeline?.eventDate, activeSceneDate]);
+  }, [timeline.status, timeline.scenes, timeline.window?.eventDate, activeDataset.timeline?.eventDate, selectedScene]);
 
   const handleSourceChange = useCallback((next: CitySatelliteSource) => {
     setSource(next);
@@ -160,6 +171,10 @@ function App() {
       ...previous,
       [damageClass]: !previous[damageClass],
     }));
+  };
+
+  const handleToggleOverlay = (key: OverlayKey) => {
+    setOverlays((previous) => ({ ...previous, [key]: !previous[key] }));
   };
 
   const handleCategoryColorChange = (damageClass: DamageClass, color: string) => {
@@ -248,6 +263,7 @@ function App() {
           activeCityId={activeCityId}
           onCitySelect={setActiveCityId}
           dataLoading={timeline.status === "loading"}
+          zoneLayers={zone.layers}
         />
       </Suspense>
 
@@ -275,6 +291,9 @@ function App() {
         onCitySelect={setActiveCityId}
         showPoints={showPoints}
         onShowPointsToggle={setShowPoints}
+        overlays={overlays}
+        onToggleOverlay={handleToggleOverlay}
+        detectionMetrics={zone.metrics}
       />
 
       <TimelineBar

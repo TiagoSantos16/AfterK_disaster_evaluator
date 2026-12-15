@@ -14,12 +14,13 @@ export function useTimeline(
   apiBaseUrl: string | undefined,
   enabled: boolean = true,
   bbox: [number, number, number, number] | null = null,
-  source: string | null = null
+  source: string | null = null,
+  fallbackDates?: readonly string[]
 ): TimelineState {
   const [state, setState] = useState<TimelineState>({
     status: "fallback",
     window: null,
-    scenes: fixedDatesToScenes(),
+    scenes: fixedDatesToScenes(fallbackDates),
   });
 
   useEffect(() => {
@@ -32,7 +33,7 @@ export function useTimeline(
     setState({ status: "loading", window: null, scenes: [] });
 
     if (!apiBaseUrl) {
-      setState({ status: "fallback", window: null, scenes: fixedDatesToScenes() });
+      setState({ status: "fallback", window: null, scenes: fixedDatesToScenes(fallbackDates) });
       return;
     }
 
@@ -57,13 +58,13 @@ export function useTimeline(
         if (payload.scenes.length > 0) {
           setState({ status: "live", window: payload.window, scenes: payload.scenes });
         } else {
-          setState({ status: "fallback", window: null, scenes: fixedDatesToScenes() });
+          setState({ status: "fallback", window: null, scenes: fixedDatesToScenes(fallbackDates) });
         }
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;
         }
-        setState({ status: "fallback", window: null, scenes: fixedDatesToScenes() });
+        setState({ status: "fallback", window: null, scenes: fixedDatesToScenes(fallbackDates) });
       }
     };
 
@@ -72,7 +73,7 @@ export function useTimeline(
     return () => {
       controller.abort();
     };
-  }, [datasetId, apiBaseUrl, enabled, bbox?.join(","), source]);
+  }, [datasetId, apiBaseUrl, enabled, bbox?.join(","), source, fallbackDates]);
 
   return state;
 }

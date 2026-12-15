@@ -22,6 +22,7 @@ export type CityConfig = {
   satelliteSource: CitySatelliteSource;
   accent: string;
   defaultPoints: DamagePoint[];
+  captureDates?: readonly string[];
 };
 
 export const SOURCE_LABELS: Record<CitySatelliteSource, string> = {
@@ -64,6 +65,8 @@ export const cities: CityConfig[] = [
     satelliteSource: "sentinel-2-rgb",
     accent: "#D946EF",
     defaultPoints: loadPoints(ourem),
+    // Ourém sits on a different Sentinel-2 orbit, so it was not imaged on the shared dates.
+    captureDates: ["2026-01-18", "2026-01-28", "2026-02-22", "2026-03-11", "2026-03-24"],
   },
 ];
 

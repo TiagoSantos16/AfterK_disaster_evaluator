@@ -1,3 +1,5 @@
+import type { FeatureCollection } from "geojson";
+
 export type DamageClass =
   | "fallen_tree"
   | "damaged_house"
@@ -92,3 +94,16 @@ export type IncidentAnnotation = {
   priority: boolean;
   notes: IncidentNote[];
 };
+export type OverlayKey = "forestDamage" | "detectedDamage";
+export type Overlays = Record<OverlayKey, boolean>;
+
+export type ZoneLayers = Partial<Record<OverlayKey, FeatureCollection>>;
+
+export interface DetectionMetrics {
+  pre: string;
+  post: string;
+  threshold: number;
+  precision: number;
+  recall: number;
+  f1: number;
+}

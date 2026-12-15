@@ -1,9 +1,10 @@
-import { BitmapLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import { BitmapLayer, GeoJsonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import { TileLayer } from "@deck.gl/geo-layers";
 import type { PickingInfo } from "@deck.gl/core";
 import * as maplibregl from "maplibre-gl";
+import type { Feature } from "geojson";
 
-import { DamagePoint, IncidentAnnotation, MapNote } from "../types/dataset";
+import { DamagePoint, IncidentAnnotation, MapNote, ZoneLayers } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
 import { CityConfig } from "../config/cities";
 import { hexToRgba } from "../utils/damage";
@@ -214,3 +215,43 @@ export const cityLabelLayer = (cities: CityConfig[]) =>
     getTextAnchor: "start" as const,
     getAlignmentBaseline: "bottom" as const,
   });
+
+const SEVERITY_COLORS: Record<number, [number, number, number]> = {
+  1: [250, 204, 21],
+  2: [249, 115, 22],
+  3: [220, 38, 38],
+};
+
+export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo) => void) => [
+  layers.forestDamage &&
+    new GeoJsonLayer({
+      id: "forest-damage-layer",
+      data: layers.forestDamage,
+      getFillColor: (feature: Feature) => [...SEVERITY_COLORS[feature.properties?.severity ?? 1], 120],
+      stroked: false,
+      pickable: true,
+      onHover,
+    }),
+  layers.detectedDamage &&
+    new GeoJsonLayer({
+      id: "detected-damage-layer",
+      data: layers.detectedDamage,
+      getFillColor: [34, 211, 238, 50],
+      getLineColor: [34, 211, 238, 230],
+      lineWidthUnits: "pixels",
+      getLineWidth: 1.5,
+      pickable: true,
+      onHover,
+    }),
+];
+
+export const zoneDamageTooltip = (layerId: string | undefined, properties: Record<string, unknown>) => {
+  if (layerId === "forest-damage-layer") {
+    const severity = ["", "Low", "Moderate", "High"][Number(properties.severity)];
+    return `${severity} forest damage (Copernicus EMSN233) | ${properties.forest}`;
+  }
+  if (layerId === "detected-damage-layer") {
+    return `Detected from Sentinel-2 | ${properties.area_ha} ha`;
+  }
+  return null;
+};

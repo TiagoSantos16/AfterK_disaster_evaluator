@@ -7,8 +7,11 @@ import {
   DatasetConfig,
   DamageClass,
   DamagePoint,
+  DetectionMetrics,
   IncidentAnnotation,
   MapNote,
+  OverlayKey,
+  Overlays,
   TimelineStatus,
 } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
@@ -38,6 +41,9 @@ type SidebarProps = {
   onCitySelect: (id: string) => void;
   showPoints: boolean;
   onShowPointsToggle: (enabled: boolean) => void;
+  overlays: Overlays;
+  onToggleOverlay: (key: OverlayKey) => void;
+  detectionMetrics: DetectionMetrics | null;
 };
 
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
@@ -47,6 +53,26 @@ const filterLabels: Array<{ key: DamageClass; label: string }> = [
   { key: "wildfire_hazard", label: "Wildfire Hazards" },
   { key: "blocked_road", label: "Blocked Roads" },
 ];
+
+const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
+  { key: "forestDamage", label: "Forest damage (Copernicus)" },
+  { key: "detectedDamage", label: "Detected from Sentinel-2" },
+];
+
+const toggleStyle = {
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  padding: "10px",
+  marginTop: "12px",
+  width: "100%",
+  justifyContent: "center",
+  border: "1px solid var(--hairline)",
+  backgroundColor: "var(--panel-bg)",
+  cursor: "pointer",
+};
+
+const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 const basemapLabels: Array<{ key: BasemapMode; label: string; description: string }> = [
   { key: "satellite", label: "Satellite", description: "Raw imagery" },
@@ -78,6 +104,9 @@ function Sidebar({
   onCitySelect,
   showPoints,
   onShowPointsToggle,
+  overlays,
+  onToggleOverlay,
+  detectionMetrics,
 }: SidebarProps) {
   const metrics = useMemo(() => {
     const total = points.length;
@@ -160,22 +189,30 @@ function Sidebar({
             className={`toggle-button ${showPoints ? "is-on" : "is-off"}`}
             onClick={() => onShowPointsToggle(!showPoints)}
             aria-pressed={showPoints}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              padding: "10px",
-              marginTop: "12px",
-              width: "100%",
-              justifyContent: "center",
-              border: "1px solid var(--hairline)",
-              backgroundColor: "var(--panel-bg)",
-              cursor: "pointer",
-            }}
+            style={toggleStyle}
           >
             <span className={`toggle-dot ${showPoints ? "is-on" : "is-off"}`} />
             Damage points: {showPoints ? "ON" : "OFF"}
           </button>
+          {overlayLabels.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`toggle-button ${overlays[item.key] ? "is-on" : "is-off"}`}
+              onClick={() => onToggleOverlay(item.key)}
+              aria-pressed={overlays[item.key]}
+              style={toggleStyle}
+            >
+              <span className={`toggle-dot ${overlays[item.key] ? "is-on" : "is-off"}`} />
+              {item.label}
+            </button>
+          ))}
+          {overlays.detectedDamage && detectionMetrics && (
+            <p className="field-hint">
+              Sentinel-2 {detectionMetrics.pre} vs {detectionMetrics.post}. Against Copernicus:{" "}
+              {percent(detectionMetrics.precision)} precision, {percent(detectionMetrics.recall)} recall.
+            </p>
+          )}
         </section>
 
         <section className="control-group">

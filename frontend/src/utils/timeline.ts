@@ -21,8 +21,8 @@ export const dateDistanceInDays = (left: string, right: string): number => {
   return Math.round(Math.abs(parseDate(left).getTime() - parseDate(right).getTime()) / dayMs);
 };
 
-export const fixedDatesToScenes = (): TimelineScene[] =>
-  FIXED_CAPTURE_DATES.map((date) => ({
+export const fixedDatesToScenes = (dates: readonly string[] = FIXED_CAPTURE_DATES): TimelineScene[] =>
+  dates.map((date) => ({
     date,
     captureDate: `${date}T00:00:00Z`,
     cloudCover: null,
