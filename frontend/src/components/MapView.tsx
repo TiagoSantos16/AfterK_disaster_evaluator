@@ -46,6 +46,7 @@ type MapViewProps = {
   onCitySelect: (id: string) => void;
   dataLoading: boolean;
   zoneLayers: ZoneLayers;
+  focus: [number, number] | null;
 };
 
 const VOYAGER_STYLE_URL = "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
@@ -83,6 +84,7 @@ function MapView({
   onCitySelect,
   dataLoading,
   zoneLayers,
+  focus,
 }: MapViewProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -461,6 +463,13 @@ function MapView({
     cities,
     zoneLayers,
   ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && mapReady && focus) {
+      map.flyTo({ center: focus, zoom: 16, essential: true });
+    }
+  }, [focus, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;

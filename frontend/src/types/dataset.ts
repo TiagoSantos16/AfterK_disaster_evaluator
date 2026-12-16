@@ -94,10 +94,12 @@ export type IncidentAnnotation = {
   priority: boolean;
   notes: IncidentNote[];
 };
-export type OverlayKey = "forestDamage" | "detectedDamage";
+export type OverlayKey = "forestDamage" | "detectedDamage" | "blockedRoads";
 export type Overlays = Record<OverlayKey, boolean>;
 
-export type ZoneLayers = Partial<Record<OverlayKey, FeatureCollection>>;
+export type ZoneLayers = Partial<
+  Record<"forestDamage" | "detectedDamage" | "blockedRoads" | "cutOffStreets", FeatureCollection>
+>;
 
 export interface DetectionMetrics {
   pre: string;
@@ -106,4 +108,11 @@ export interface DetectionMetrics {
   precision: number;
   recall: number;
   f1: number;
+}
+
+export interface Blockage {
+  rank: number;
+  cut_off_m: number;
+  length_m: number;
+  probability: "high" | "medium";
 }

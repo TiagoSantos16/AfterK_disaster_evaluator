@@ -42,6 +42,7 @@ const ESRI_WORLD_IMAGERY_URL =
 const initialOverlays: Overlays = {
   forestDamage: false,
   detectedDamage: false,
+  blockedRoads: false,
 };
 
 const initialFilters: DamageFilters = {
@@ -79,6 +80,7 @@ function App() {
   const [showPoints, setShowPoints] = useState<boolean>(false);
   const incidents = useIncidents();
   const [overlays, setOverlays] = useState<Overlays>(initialOverlays);
+  const [focus, setFocus] = useState<[number, number] | null>(null);
   const zone = useZoneLayers(activeCityId, overlays);
 
   const activeDataset = useMemo(
@@ -264,6 +266,7 @@ function App() {
           onCitySelect={setActiveCityId}
           dataLoading={timeline.status === "loading"}
           zoneLayers={zone.layers}
+          focus={focus}
         />
       </Suspense>
 
@@ -293,7 +296,9 @@ function App() {
         onShowPointsToggle={setShowPoints}
         overlays={overlays}
         onToggleOverlay={handleToggleOverlay}
+        blockedRoads={overlays.blockedRoads ? zone.layers.blockedRoads : undefined}
         detectionMetrics={zone.metrics}
+        onFocus={setFocus}
       />
 
       <TimelineBar

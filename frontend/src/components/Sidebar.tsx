@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, Globe2 } from "lucide-react";
+import type { FeatureCollection } from "geojson";
+import { CheckCircle2, ChevronLeft, ChevronRight, Globe2, Route } from "lucide-react";
 
 import {
   BasemapMode,
@@ -16,6 +17,7 @@ import {
 } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
 import { SOURCE_LABELS, isDemoSourceAvailable } from "../config/cities";
+import { clearFirst } from "../utils/roads";
 
 type SidebarProps = {
   datasets: DatasetConfig[];
@@ -43,7 +45,9 @@ type SidebarProps = {
   onShowPointsToggle: (enabled: boolean) => void;
   overlays: Overlays;
   onToggleOverlay: (key: OverlayKey) => void;
+  blockedRoads?: FeatureCollection;
   detectionMetrics: DetectionMetrics | null;
+  onFocus: (center: [number, number]) => void;
 };
 
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
@@ -57,6 +61,7 @@ const filterLabels: Array<{ key: DamageClass; label: string }> = [
 const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
   { key: "forestDamage", label: "Forest damage (Copernicus)" },
   { key: "detectedDamage", label: "Detected from Sentinel-2" },
+  { key: "blockedRoads", label: "Blocked roads" },
 ];
 
 const toggleStyle = {
@@ -106,7 +111,9 @@ function Sidebar({
   onShowPointsToggle,
   overlays,
   onToggleOverlay,
+  blockedRoads,
   detectionMetrics,
+  onFocus,
 }: SidebarProps) {
   const metrics = useMemo(() => {
     const total = points.length;
@@ -116,6 +123,8 @@ function Sidebar({
 
     return { total, highSeverity, resolved, active, notes: mapNotes.length };
   }, [points, mapNotes]);
+
+  const priorities = useMemo(() => clearFirst(blockedRoads), [blockedRoads]);
 
   return (
     <aside className={`control-panel ${collapsed ? "is-collapsed" : ""}`} aria-label="Disaster dashboard controls">
@@ -214,6 +223,26 @@ function Sidebar({
             </p>
           )}
         </section>
+
+        {priorities.length > 0 && (
+          <section className="control-group">
+            <h2>
+              <Route size={14} /> Clear first
+            </h2>
+            <ol className="priority-list">
+              {priorities.map((item) => (
+                <li key={item.rank}>
+                  <button type="button" onClick={() => onFocus(item.center)}>
+                    <strong>#{item.rank}</strong> {item.cut_off_m} m of street cut off
+                    <small>
+                      {item.length_m} m to clear, {item.probability} probability
+                    </small>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
 
         <section className="control-group">
           <h2>Category Filters</h2>

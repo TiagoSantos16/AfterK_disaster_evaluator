@@ -3,9 +3,17 @@ import type { FeatureCollection } from "geojson";
 
 import { DetectionMetrics, OverlayKey, Overlays, ZoneLayers } from "../types/dataset";
 
-const FILE_NAMES: Record<OverlayKey, string> = {
+const FILES: Record<OverlayKey, Array<keyof ZoneLayers>> = {
+  forestDamage: ["forestDamage"],
+  detectedDamage: ["detectedDamage"],
+  blockedRoads: ["blockedRoads", "cutOffStreets"],
+};
+
+const FILE_NAMES: Record<keyof ZoneLayers, string> = {
   forestDamage: "forest-damage",
   detectedDamage: "detected-damage",
+  blockedRoads: "blocked-roads",
+  cutOffStreets: "cut-off-streets",
 };
 
 const cache = new Map<string, Promise<FeatureCollection | null>>();
@@ -38,7 +46,7 @@ export function useZoneLayers(zoneId: string, overlays: Overlays) {
 
   useEffect(() => {
     let cancelled = false;
-    const wanted = (Object.keys(FILE_NAMES) as OverlayKey[]).filter((key) => overlays[key]);
+    const wanted = (Object.keys(FILES) as OverlayKey[]).filter((key) => overlays[key]).flatMap((key) => FILES[key]);
 
     for (const key of wanted) {
       void loadLayer(zoneId, FILE_NAMES[key]).then((data) => {

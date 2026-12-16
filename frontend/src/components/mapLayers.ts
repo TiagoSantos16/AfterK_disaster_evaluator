@@ -243,6 +243,25 @@ export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo
       pickable: true,
       onHover,
     }),
+  layers.cutOffStreets &&
+    new GeoJsonLayer({
+      id: "cut-off-streets-layer",
+      data: layers.cutOffStreets,
+      getLineColor: [168, 85, 247, 230],
+      lineWidthUnits: "pixels",
+      getLineWidth: 3,
+    }),
+  layers.blockedRoads &&
+    new GeoJsonLayer({
+      id: "blocked-roads-layer",
+      data: layers.blockedRoads,
+      getLineColor: (feature: Feature) =>
+        feature.properties?.probability === "high" ? [220, 38, 38, 240] : [249, 115, 22, 220],
+      lineWidthUnits: "pixels",
+      getLineWidth: (feature: Feature) => (feature.properties?.cut_off_m > 0 ? 5 : 2.5),
+      pickable: true,
+      onHover,
+    }),
 ];
 
 export const zoneDamageTooltip = (layerId: string | undefined, properties: Record<string, unknown>) => {
@@ -252,6 +271,11 @@ export const zoneDamageTooltip = (layerId: string | undefined, properties: Recor
   }
   if (layerId === "detected-damage-layer") {
     return `Detected from Sentinel-2 | ${properties.area_ha} ha`;
+  }
+  if (layerId === "blocked-roads-layer") {
+    const cutOff = Number(properties.cut_off_m);
+    const impact = cutOff > 0 ? ` | #${properties.rank}, cuts off ${cutOff} m of street` : "";
+    return `Possible blockage (${properties.probability})${impact}`;
   }
   return null;
 };

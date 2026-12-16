@@ -540,3 +540,33 @@ select.field {
   font-size: 0.66rem;
 }
 
+/* clear-first list */
+.priority-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.priority-list button {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: rgba(233, 242, 248, 0.04);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.priority-list button:hover {
+  border-color: var(--accent);
+}
+
+.priority-list small {
+  color: var(--ink-dim);
+}
