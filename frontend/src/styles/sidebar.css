@@ -549,6 +549,12 @@ select.field {
   gap: 0.4rem;
 }
 
+.priority-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+}
+
 .priority-list button {
   display: grid;
   gap: 0.15rem;
@@ -569,4 +575,22 @@ select.field {
 
 .priority-list small {
   color: var(--ink-dim);
+}
+
+.priority-list .road-status {
+  align-content: center;
+  width: auto;
+  font-size: 0.75rem;
+}
+
+.road-status.is-blocked {
+  color: #f87171;
+}
+
+.road-status.is-working {
+  color: #60a5fa;
+}
+
+.road-status.is-cleared {
+  color: #4ade80;
 }

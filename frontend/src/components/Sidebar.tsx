@@ -13,11 +13,12 @@ import {
   MapNote,
   OverlayKey,
   Overlays,
+  RoadStatus,
   TimelineStatus,
 } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
 import { SOURCE_LABELS, isDemoSourceAvailable } from "../config/cities";
-import { clearFirst } from "../utils/roads";
+import { clearFirst, clearingProgress } from "../utils/roads";
 
 type SidebarProps = {
   datasets: DatasetConfig[];
@@ -48,14 +49,16 @@ type SidebarProps = {
   blockedRoads?: FeatureCollection;
   detectionMetrics: DetectionMetrics | null;
   onFocus: (center: [number, number]) => void;
+  onRoadStatus: (rank: number, status: RoadStatus) => void;
 };
+
+const NEXT_STATUS: Record<RoadStatus, RoadStatus> = { blocked: "working", working: "cleared", cleared: "blocked" };
+const STATUS_LABELS: Record<RoadStatus, string> = { blocked: "Blocked", working: "Clearing", cleared: "Cleared" };
 
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
   { key: "fallen_tree", label: "Fallen Trees" },
   { key: "damaged_house", label: "Damaged Houses" },
   { key: "broken_light", label: "Broken Street Lights" },
-  { key: "wildfire_hazard", label: "Wildfire Hazards" },
-  { key: "blocked_road", label: "Blocked Roads" },
 ];
 
 const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
@@ -114,6 +117,7 @@ function Sidebar({
   blockedRoads,
   detectionMetrics,
   onFocus,
+  onRoadStatus,
 }: SidebarProps) {
   const metrics = useMemo(() => {
     const total = points.length;
@@ -124,7 +128,13 @@ function Sidebar({
     return { total, highSeverity, resolved, active, notes: mapNotes.length };
   }, [points, mapNotes]);
 
-  const priorities = useMemo(() => clearFirst(blockedRoads), [blockedRoads]);
+  const ranked = useMemo(() => clearFirst(blockedRoads, Infinity), [blockedRoads]);
+  const progress = clearingProgress(ranked);
+  // Cleared roads stay listed under the next five, so a mistake can be undone.
+  const priorities = [
+    ...ranked.filter((item) => item.status !== "cleared").slice(0, 5),
+    ...ranked.filter((item) => item.status === "cleared"),
+  ];
 
   return (
     <aside className={`control-panel ${collapsed ? "is-collapsed" : ""}`} aria-label="Disaster dashboard controls">
@@ -218,17 +228,20 @@ function Sidebar({
           ))}
           {overlays.detectedDamage && detectionMetrics && (
             <p className="field-hint">
-              Sentinel-2 {detectionMetrics.pre} vs {detectionMetrics.post}. Against Copernicus:{" "}
+              Sentinel-2 {detectionMetrics.pre} vs scenes up to {detectionMetrics.post}. Against Copernicus:{" "}
               {percent(detectionMetrics.precision)} precision, {percent(detectionMetrics.recall)} recall.
             </p>
           )}
         </section>
 
-        {priorities.length > 0 && (
+        {ranked.length > 0 && (
           <section className="control-group">
             <h2>
               <Route size={14} /> Clear first
             </h2>
+            <p className="field-hint">
+              {progress.cleared} of {progress.total} cleared, {progress.reconnectedM} m of street reconnected.
+            </p>
             <ol className="priority-list">
               {priorities.map((item) => (
                 <li key={item.rank}>
@@ -237,6 +250,13 @@ function Sidebar({
                     <small>
                       {item.length_m} m to clear, {item.probability} probability
                     </small>
+                  </button>
+                  <button
+                    type="button"
+                    className={`road-status is-${item.status}`}
+                    onClick={() => onRoadStatus(item.rank, NEXT_STATUS[item.status])}
+                  >
+                    {STATUS_LABELS[item.status]}
                   </button>
                 </li>
               ))}

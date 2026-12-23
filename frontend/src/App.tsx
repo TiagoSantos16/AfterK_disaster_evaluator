@@ -5,9 +5,12 @@ import { CategoryColors, loadCategoryColors, saveCategoryColors } from "./config
 import { collectRasterBlobUrls, filterVisiblePoints } from "./utils/damage";
 import { cities, findCity, isSentinelSource, isDemoSourceAvailable } from "./config/cities";
 import { stopsFromScenes } from "./utils/timeline";
+import { layersAsOf } from "./utils/zoneLayers";
+import { statusOn, withStatus } from "./utils/roads";
 import { useTimeline } from "./hooks/useTimeline";
 import { useIncidents } from "./hooks/useIncidents";
 import { useZoneLayers } from "./hooks/useZoneLayers";
+import { useRoadProgress } from "./hooks/useRoadProgress";
 import TimelineBar from "./components/TimelineBar";
 import NoteModal from "./components/NoteModal";
 import IncidentNoteModal from "./components/IncidentNoteModal";
@@ -49,8 +52,6 @@ const initialFilters: DamageFilters = {
   fallen_tree: true,
   damaged_house: true,
   broken_light: true,
-  wildfire_hazard: true,
-  blocked_road: true,
 };
 
 const findDataset = (catalog: DatasetConfig[], datasetId: string): DatasetConfig => {
@@ -82,6 +83,7 @@ function App() {
   const [overlays, setOverlays] = useState<Overlays>(initialOverlays);
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const zone = useZoneLayers(activeCityId, overlays);
+  const roads = useRoadProgress(activeCityId);
 
   const activeDataset = useMemo(
     () => findDataset(availableDatasets, activeDatasetId),
@@ -107,6 +109,11 @@ function App() {
     () => timeline.scenes.find((scene) => scene.date === activeSceneDate) ?? null,
     [timeline.scenes, activeSceneDate]
   );
+  const zoneLayers = useMemo(() => {
+    const layers = layersAsOf(zone.layers, activeSceneDate, timeline.window?.eventDate ?? activeDataset.timeline?.eventDate);
+    const statusOf = (rank: number) => statusOn(roads.updatesFor(rank), activeSceneDate ?? "");
+    return { ...layers, blockedRoads: withStatus(layers.blockedRoads, statusOf) };
+  }, [zone.layers, activeSceneDate, timeline.window?.eventDate, activeDataset.timeline?.eventDate, roads.updates]);
 
   useEffect(() => {
     const variantExists = activeDataset.variants.some((variant) => variant.id === activeVariantId);
@@ -265,7 +272,7 @@ function App() {
           activeCityId={activeCityId}
           onCitySelect={setActiveCityId}
           dataLoading={timeline.status === "loading"}
-          zoneLayers={zone.layers}
+          zoneLayers={zoneLayers}
           focus={focus}
         />
       </Suspense>
@@ -296,9 +303,10 @@ function App() {
         onShowPointsToggle={setShowPoints}
         overlays={overlays}
         onToggleOverlay={handleToggleOverlay}
-        blockedRoads={overlays.blockedRoads ? zone.layers.blockedRoads : undefined}
+        blockedRoads={overlays.blockedRoads ? zoneLayers.blockedRoads : undefined}
         detectionMetrics={zone.metrics}
         onFocus={setFocus}
+        onRoadStatus={(rank, status) => activeSceneDate && roads.setStatus(rank, status, activeSceneDate)}
       />
 
       <TimelineBar

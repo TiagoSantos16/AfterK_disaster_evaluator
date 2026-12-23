@@ -222,6 +222,11 @@ const SEVERITY_COLORS: Record<number, [number, number, number]> = {
   3: [220, 38, 38],
 };
 
+const ROAD_COLORS: Record<string, [number, number, number, number]> = {
+  working: [59, 130, 246, 240],
+  cleared: [34, 197, 94, 240],
+};
+
 export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo) => void) => [
   layers.forestDamage &&
     new GeoJsonLayer({
@@ -256,7 +261,8 @@ export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo
       id: "blocked-roads-layer",
       data: layers.blockedRoads,
       getLineColor: (feature: Feature) =>
-        feature.properties?.probability === "high" ? [220, 38, 38, 240] : [249, 115, 22, 220],
+        ROAD_COLORS[feature.properties?.status] ??
+        (feature.properties?.probability === "high" ? [220, 38, 38, 240] : [249, 115, 22, 220]),
       lineWidthUnits: "pixels",
       getLineWidth: (feature: Feature) => (feature.properties?.cut_off_m > 0 ? 5 : 2.5),
       pickable: true,
@@ -270,12 +276,13 @@ export const zoneDamageTooltip = (layerId: string | undefined, properties: Recor
     return `${severity} forest damage (Copernicus EMSN233) | ${properties.forest}`;
   }
   if (layerId === "detected-damage-layer") {
-    return `Detected from Sentinel-2 | ${properties.area_ha} ha`;
+    return `Detected from Sentinel-2 on ${properties.date} | ${properties.area_ha} ha`;
   }
   if (layerId === "blocked-roads-layer") {
     const cutOff = Number(properties.cut_off_m);
     const impact = cutOff > 0 ? ` | #${properties.rank}, cuts off ${cutOff} m of street` : "";
-    return `Possible blockage (${properties.probability})${impact}`;
+    const status = properties.status === "working" ? " | clearing" : properties.status === "cleared" ? " | cleared" : "";
+    return `Possible blockage (${properties.probability})${impact}${status}`;
   }
   return null;
 };

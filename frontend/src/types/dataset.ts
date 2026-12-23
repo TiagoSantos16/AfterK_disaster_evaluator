@@ -3,9 +3,7 @@ import type { FeatureCollection } from "geojson";
 export type DamageClass =
   | "fallen_tree"
   | "damaged_house"
-  | "broken_light"
-  | "wildfire_hazard"
-  | "blocked_road";
+  | "broken_light";
 
 export type BasemapMode = "map" | "satellite" | "osm";
 
@@ -115,4 +113,8 @@ export interface Blockage {
   cut_off_m: number;
   length_m: number;
   probability: "high" | "medium";
+  status: RoadStatus;
 }
+
+export type RoadStatus = "blocked" | "working" | "cleared";
+export type RoadUpdate = { status: RoadStatus; date: string };

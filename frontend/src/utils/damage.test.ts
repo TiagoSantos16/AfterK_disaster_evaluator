@@ -21,8 +21,6 @@ describe("filterVisiblePoints", () => {
     fallen_tree: true,
     damaged_house: true,
     broken_light: true,
-    wildfire_hazard: true,
-    blocked_road: true,
   };
 
   it("drops removed ids", () => {

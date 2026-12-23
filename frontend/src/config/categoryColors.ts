@@ -6,8 +6,6 @@ export const DEFAULT_CATEGORY_COLORS: CategoryColors = {
   fallen_tree: "#8B5A2B",
   damaged_house: "#DC2626",
   broken_light: "#F59E0B",
-  wildfire_hazard: "#F97316",
-  blocked_road: "#3B82F6",
 };
 
 const STORAGE_KEY = "geoai:categoryColors";

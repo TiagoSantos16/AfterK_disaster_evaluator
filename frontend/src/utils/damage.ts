@@ -49,8 +49,6 @@ const ALLOWED_CLASSES: DamageClass[] = [
   "fallen_tree",
   "damaged_house",
   "broken_light",
-  "wildfire_hazard",
-  "blocked_road",
 ];
 
 export const normalizeDamagePoint = (item: unknown): DamagePoint | null => {
