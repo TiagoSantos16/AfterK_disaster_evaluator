@@ -6,11 +6,12 @@ import re
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.data.catalog import get_dataset_catalog, get_dataset_or_none
-from app.schemas.damage import DamageListResponse, DatasetConfig, TimelineResponse, TimelineScene
+from app.schemas.damage import DamageListResponse, DatasetConfig, RoadUpdate, TimelineResponse, TimelineScene
 from app.services import cdse as cdse_service
+from app.services import roads as roads_service
 from app.services.cdse import (
     ALLOWED_BANDS,
-    FIXED_CAPTURE_DATES,
+    CAPTURE_DATES,
     CdseConfigMissing,
     CdseNoData,
     CdseUnavailable,
@@ -59,6 +60,7 @@ def get_dataset_timeline(
     dataset_id: str,
     source: str = Query("sentinel-2", description="Data source: sentinel-2 or esri"),
     bbox: str | None = Query(None, description="Optional west,south,east,north override"),
+    zone: str | None = Query(None, description="Zone id, for its own capture dates"),
 ):
     dataset = get_dataset_or_none(dataset_id)
     if not dataset:
@@ -71,7 +73,8 @@ def get_dataset_timeline(
     if bounds is None:
         return TimelineResponse(dataset_id=dataset_id, window=dataset.timeline, scenes=[])
 
-    cloud_by_date = cdse_service.cloud_cover_by_dates(bounds)
+    dates = CAPTURE_DATES.get(zone) or sorted({date for days in CAPTURE_DATES.values() for date in days})
+    cloud_by_date = cdse_service.cloud_cover_by_dates(bounds, dates)
 
     scenes = [
         TimelineScene(
@@ -81,7 +84,7 @@ def get_dataset_timeline(
             tileUrlTemplate="",
             itemId=f"s2-{date}",
         )
-        for date in FIXED_CAPTURE_DATES
+        for date in dates
     ]
     return TimelineResponse(dataset_id=dataset_id, window=dataset.timeline, scenes=scenes)
 
@@ -152,3 +155,13 @@ def get_sentinel2_zone_image(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     return Response(content=png_bytes, media_type="image/png")
+
+
+@router.get("/roads/{zone}")
+def get_road_updates(zone: str):
+    return roads_service.updates(zone)
+
+
+@router.put("/roads/{zone}/{rank}", status_code=204)
+def put_road_update(zone: str, rank: int, update: RoadUpdate):
+    roads_service.set_status(zone, rank, update.status, update.date)

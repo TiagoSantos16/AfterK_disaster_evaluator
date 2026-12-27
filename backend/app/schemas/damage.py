@@ -70,6 +70,11 @@ class TimelineResponse(BaseModel):
     scenes: list[TimelineScene]
 
 
+class RoadUpdate(BaseModel):
+    status: Literal["blocked", "working", "cleared"]
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
 class DamageListResponse(BaseModel):
     dataset_id: str
     data: list[DamagePoint]

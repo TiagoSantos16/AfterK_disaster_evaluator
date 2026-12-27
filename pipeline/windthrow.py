@@ -1,9 +1,9 @@
-"""Find wind-damaged forest by comparing a clear Sentinel-2 scene before and after a storm.
+"""Find wind-damaged forest by comparing Sentinel-2 before and after a storm.
 
-Fallen and broken trees lower the vegetation index (NDVI), so forest pixels
-whose NDVI drops by more than the threshold are marked as damaged. The default
-threshold was tuned on the Leiria zone against Copernicus EMSN233 and then
-checked on Marinha Grande.
+Fallen and broken trees lower the vegetation and moisture indices. A classifier
+trained on Copernicus EMSN233 in Leiria (see train.py) reads how those indices
+change to find damaged forest, and a second one grades it as moderate or high,
+like Copernicus does.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ import json
 from pathlib import Path
 
 import geopandas as gpd
+import joblib
 import numpy as np
 import pandas as pd
 import rasterio
@@ -20,27 +21,42 @@ from pystac_client import Client
 from rasterio.enums import Resampling
 from rasterio.features import rasterize, shapes, sieve
 from rasterio.merge import merge
+from rasterio.vrt import WarpedVRT
+from scipy.ndimage import uniform_filter
 from shapely.geometry import box, shape
 
-from zones import LAYERS_DIR, ZONES, write_layer
+from zones import EVENT, LAYERS_DIR, ZONES, write_layer
 
 STAC_URL = "https://earth-search.aws.element84.com/v1"
 CRS = "EPSG:32629"
 CLEAR = [4, 5]  # Sentinel-2 scene classes: vegetation, bare soil
-FOREST_NDVI = 0.5
+BANDS = ["red", "nir", "rededge1", "swir16", "swir22"]
+INDICES = {"ndvi": ("nir", "red"), "nbr": ("nir", "swir22"), "ndmi": ("nir", "swir16"), "ndre": ("nir", "rededge1")}
+MODEL = Path(__file__).parent / "models" / "windthrow.joblib"
+PRE_WINDOW = EVENT["pre"]
+POST_CLOUD = 30  # % cloud above which a pass after the storm is skipped
+CACHE = Path(__file__).parent / ".cache"
 MIN_PIXELS = 10  # 0.1 ha at 10 m
+WORLDCOVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
+TREE_COVER = 10
 
 
-def scene_bands(date: str, bounds: tuple[float, ...], lonlat: tuple[float, ...]) -> dict[str, np.ndarray]:
-    items = Client.open(STAC_URL).search(collections=["sentinel-2-l2a"], bbox=lonlat, datetime=date).items()
+def search(lonlat: tuple[float, ...], datetime: str) -> dict[str, list]:
+    """Sentinel-2 items by day."""
+    items = Client.open(STAC_URL).search(collections=["sentinel-2-l2a"], bbox=lonlat, datetime=datetime).items()
+    days: dict[str, list] = {}
+    for item in items:
+        days.setdefault(item.datetime.date().isoformat(), []).append(item)
+    return days
+
+
+def load(items: list, bounds: tuple[float, ...]) -> dict[str, np.ndarray]:
     tiles = {}
     for item in sorted(items, key=lambda i: i.properties["eo:cloud_cover"], reverse=True):
         tiles[item.properties["grid:code"]] = item
-    if not tiles:
-        raise SystemExit(f"No Sentinel-2 scene on {date}")
 
     bands = {}
-    for name in ["red", "nir", "scl"]:
+    for name in [*BANDS, "scl"]:
         sources = [rasterio.open(item.assets[name].href) for item in tiles.values()]
         array, transform = merge(sources, bounds=bounds, res=10, nodata=0, resampling=Resampling.nearest)
         bands[name] = array[0].astype("float32")
@@ -48,15 +64,83 @@ def scene_bands(date: str, bounds: tuple[float, ...], lonlat: tuple[float, ...])
     return bands
 
 
-def ndvi(bands: dict[str, np.ndarray]) -> np.ndarray:
-    return (bands["nir"] - bands["red"]) / (bands["nir"] + bands["red"] + 1e-6)
+def clear_passes(lonlat: tuple[float, ...], window: str) -> list[str]:
+    days = search(lonlat, window)
+    return sorted(day for day, items in days.items() if min(i.properties["eo:cloud_cover"] for i in items) <= POST_CLOUD)
 
 
-def detect(pre: dict, post: dict, threshold: float) -> tuple[np.ndarray, np.ndarray]:
-    before, after = ndvi(pre), ndvi(post)
+def scene_bands(date: str, bounds: tuple[float, ...], lonlat: tuple[float, ...]) -> dict[str, np.ndarray]:
+    items = search(lonlat, date).get(date)
+    if not items:
+        raise SystemExit(f"No Sentinel-2 scene on {date}")
+    return load(items, bounds)
+
+
+def baseline(window: str, bounds: tuple[float, ...], lonlat: tuple[float, ...]) -> dict[str, np.ndarray]:
+    """Median of every clear pass in the window, so one hazy day doesn't set the baseline."""
+    cached = CACHE / f"{'_'.join(map(str, lonlat))}_{window.replace('/', '_')}.joblib"
+    if cached.exists():
+        return joblib.load(cached)
+
+    stacks: dict[str, list] = {name: [] for name in BANDS}
+    for items in search(lonlat, window).values():
+        if min(item.properties["eo:cloud_cover"] for item in items) > 60:
+            continue
+        scene = load(items, bounds)
+        clear = np.isin(scene["scl"], CLEAR)
+        for name in BANDS:
+            stacks[name].append(np.where(clear, scene[name], np.nan))
+
+    bands = {name: np.nanmedian(np.stack(stack), axis=0) for name, stack in stacks.items()}
+    bands["scl"] = np.where(np.isnan(bands["red"]), 0, CLEAR[0])
+    bands["transform"] = scene["transform"]
+    CACHE.mkdir(exist_ok=True)
+    joblib.dump(bands, cached)
+    return bands
+
+
+def forest_mask(lonlat: tuple[float, ...], bands: dict) -> np.ndarray:
+    """ESA WorldCover tree cover on the scene grid, so fields that lose green are not flagged."""
+    west, south, east, north = lonlat
+    tiles = {
+        f"N{int(lat // 3 * 3):02d}W{int(-(lon // 3 * 3)):03d}"
+        for lat in (south, north)
+        for lon in (west, east)
+    }
+    forest = np.zeros(bands["red"].shape, bool)
+    for tile in tiles:
+        with rasterio.open(WORLDCOVER.format(tile=tile)) as src:
+            with WarpedVRT(src, crs=CRS, transform=bands["transform"], width=forest.shape[1], height=forest.shape[0]) as vrt:
+                forest |= vrt.read(1) == TREE_COVER
+    return forest
+
+
+def features(pre: dict, post: dict) -> np.ndarray:
+    """One row of indices and band changes per pixel, plus the change averaged over the neighbourhood."""
+    columns = []
+    for a, b in INDICES.values():
+        before = (pre[a] - pre[b]) / (pre[a] + pre[b] + 1e-6)
+        after = (post[a] - post[b]) / (post[a] + post[b] + 1e-6)
+        drop = np.nan_to_num(before - after)
+        columns += [before, after, drop, *(uniform_filter(drop, size) for size in (5, 11, 21))]
+    for name in ["red", "nir", "swir16", "swir22"]:
+        columns += [post[name], post[name] - pre[name]]
+    return np.stack(columns, axis=-1)
+
+
+def detect(pre: dict, post: dict, models: dict, forest: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Severity per pixel (0 none, 2 moderate, 3 high) and where both scenes were clear."""
     valid = np.isin(pre["scl"], CLEAR) & np.isin(post["scl"], CLEAR)
-    damaged = valid & (before > FOREST_NDVI) & (before - after > threshold)
-    return sieve(damaged.astype("uint8"), MIN_PIXELS).astype(bool), valid
+    severity = np.zeros(valid.shape, "uint8")
+    if valid.any():
+        rows = features(pre, post)[valid]
+        damaged = models["damage"].predict_proba(rows)[:, 1] > 0.5
+        high = models["severity"].predict_proba(rows)[:, 1] > 0.5
+        severity[valid] = np.where(damaged, np.where(high, 3, 2), 0)
+    if forest is not None:
+        severity[~forest] = 0
+    kept = sieve((severity > 0).astype("uint8"), MIN_PIXELS).astype(bool)
+    return np.where(kept, severity, 0), valid
 
 
 def to_polygons(mask: np.ndarray, transform) -> gpd.GeoDataFrame:
@@ -86,41 +170,47 @@ def evaluate(mask: np.ndarray, valid: np.ndarray, transform, folder: Path, bound
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("zone", choices=ZONES)
-    parser.add_argument("--pre", default="2025-12-29", help="clear scene before the storm")
-    parser.add_argument("--post", default="2026-02-22", help="clear scene after the storm")
-    parser.add_argument("--later", nargs="*", default=[], help="more scenes after the storm, to follow the damage over time")
-    parser.add_argument("--threshold", type=float, default=0.15)
-    parser.add_argument("--evaluate", type=Path, help="extracted GDB_EMSN233 folder")
-    args = parser.parse_args()
-
-    lonlat = ZONES[args.zone]
+def run(zone: str, dates: list[str], truth: Path | None = None) -> dict[str, float] | None:
+    lonlat = ZONES[zone]
     bounds = tuple(gpd.GeoSeries([box(*lonlat)], crs=4326).to_crs(CRS).total_bounds)
-    pre = scene_bands(args.pre, bounds, lonlat)
+    pre = baseline(PRE_WINDOW, bounds, lonlat)
+    forest = forest_mask(lonlat, pre)
+    models = joblib.load(MODEL)
 
     # Pixels are judged on the first scene where they are clear, so later scenes
     # only fill cloud gaps and don't pick up crops or logging after the storm.
     checked = np.zeros(pre["red"].shape, bool)
     damaged = np.zeros(pre["red"].shape, bool)
     found = []
-    for date in sorted([args.post, *args.later]):
-        mask, valid = detect(pre, scene_bands(date, bounds, lonlat), args.threshold)
-        new = mask & ~checked
-        found.append(to_polygons(new, pre["transform"]).assign(date=date))
-        damaged |= new
+    for date in sorted(dates):
+        severity, valid = detect(pre, scene_bands(date, bounds, lonlat), models, forest)
+        severity[checked] = 0
+        for grade in (2, 3):
+            found.append(to_polygons(severity == grade, pre["transform"]).assign(date=date, severity=grade))
+        damaged |= severity > 0
         checked |= valid
 
     polygons = gpd.GeoDataFrame(pd.concat(found, ignore_index=True), crs=CRS)
-    print(args.zone, f"{polygons.area_ha.sum():.0f} ha damaged:", write_layer(polygons, args.zone, "detected-damage"))
+    print(zone, f"{polygons.area_ha.sum():.0f} ha damaged:", write_layer(polygons, zone, "detected-damage"))
+    if not truth:
+        return None
 
-    if args.evaluate:
-        scores = evaluate(damaged, checked, pre["transform"], args.evaluate, bounds)
-        out = LAYERS_DIR / args.zone / "detection-metrics.json"
-        last = max([args.post, *args.later])
-        out.write_text(json.dumps({"pre": args.pre, "post": last, "threshold": args.threshold, **scores}) + "\n")
-        print(args.zone, scores)
+    scores = evaluate(damaged, checked, pre["transform"], truth, bounds)
+    out = LAYERS_DIR / zone / "detection-metrics.json"
+    out.write_text(json.dumps({"pre": PRE_WINDOW, "post": max(dates), **scores}) + "\n")
+    print(zone, scores)
+    return scores
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("zone", choices=ZONES)
+    parser.add_argument("--dates", nargs="*", help="passes after the storm (default: every clear one in event.json's window)")
+    parser.add_argument("--evaluate", type=Path, help="extracted GDB_EMSN233 folder")
+    args = parser.parse_args()
+
+    dates = args.dates or clear_passes(ZONES[args.zone], f"{EVENT['date']}/{EVENT['until']}")
+    run(args.zone, dates, args.evaluate)
 
 
 if __name__ == "__main__":

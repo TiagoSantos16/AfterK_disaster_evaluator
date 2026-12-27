@@ -6,10 +6,12 @@ Process API POSTs and the rendered PNG bytes are streamed straight back.
 
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Sequence
 
 import httpx
@@ -55,12 +57,9 @@ ALLOWED_BANDS = frozenset(EVALSCRIPTS.keys())
 TOKEN_REFRESH_MARGIN_S = 60.0
 HTTP_TIMEOUT_S = 30.0
 
-FIXED_CAPTURE_DATES: tuple[str, ...] = (
-    "2026-01-18",
-    "2026-01-26",
-    "2026-01-28",
-    "2026-02-20",
-    "2026-03-17",
+# Clear Sentinel-2 passes per zone, shared with the frontend.
+CAPTURE_DATES: dict[str, list[str]] = json.loads(
+    (Path(__file__).resolve().parents[3] / "data" / "capture-dates.json").read_text(encoding="utf-8")
 )
 
 
@@ -282,13 +281,13 @@ def search_capture_days(
     return sorted(collected.items())
 
 
-def cloud_cover_by_dates(bbox: Sequence[float]) -> dict[str, float | None]:
-    """Best-effort cloud-cover lookup for the fixed capture dates (STAC metadata only).
+def cloud_cover_by_dates(bbox: Sequence[float], dates: Sequence[str]) -> dict[str, float | None]:
+    """Best-effort cloud-cover lookup for the capture dates (STAC metadata only).
 
     Never raises: on any failure the dates simply come back without cloud values.
     """
     try:
-        days = search_capture_days(bbox, FIXED_CAPTURE_DATES[0], FIXED_CAPTURE_DATES[-1])
+        days = search_capture_days(bbox, dates[0], dates[-1])
     except Exception:
         return {}
     return dict(days)

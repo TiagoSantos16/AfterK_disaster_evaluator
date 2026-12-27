@@ -9,7 +9,7 @@ import { layersAsOf } from "./utils/zoneLayers";
 import { statusOn, withStatus } from "./utils/roads";
 import { useTimeline } from "./hooks/useTimeline";
 import { useIncidents } from "./hooks/useIncidents";
-import { useZoneLayers } from "./hooks/useZoneLayers";
+import { useZoneLayers, visibleLayers } from "./hooks/useZoneLayers";
 import { useRoadProgress } from "./hooks/useRoadProgress";
 import TimelineBar from "./components/TimelineBar";
 import NoteModal from "./components/NoteModal";
@@ -44,8 +44,8 @@ const ESRI_WORLD_IMAGERY_URL =
 
 const initialOverlays: Overlays = {
   forestDamage: false,
-  detectedDamage: false,
-  blockedRoads: false,
+  detectedDamage: true,
+  blockedRoads: true,
 };
 
 const initialFilters: DamageFilters = {
@@ -83,7 +83,8 @@ function App() {
   const [overlays, setOverlays] = useState<Overlays>(initialOverlays);
   const [focus, setFocus] = useState<[number, number] | null>(null);
   const zone = useZoneLayers(activeCityId, overlays);
-  const roads = useRoadProgress(activeCityId);
+  const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+  const roads = useRoadProgress(activeCityId, API_BASE);
 
   const activeDataset = useMemo(
     () => findDataset(availableDatasets, activeDatasetId),
@@ -99,7 +100,8 @@ function App() {
     true,
     activeCity?.bbox ? [...activeCity.bbox] : null,
     source,
-    activeCity?.captureDates
+    activeCity?.captureDates,
+    activeCity?.id
   );
   const timelineStops: TimelineStop[] = useMemo(
     () => stopsFromScenes(timeline.scenes),
@@ -109,11 +111,25 @@ function App() {
     () => timeline.scenes.find((scene) => scene.date === activeSceneDate) ?? null,
     [timeline.scenes, activeSceneDate]
   );
+  const eventDate = timeline.window?.eventDate ?? activeDataset.timeline?.eventDate;
   const zoneLayers = useMemo(() => {
-    const layers = layersAsOf(zone.layers, activeSceneDate, timeline.window?.eventDate ?? activeDataset.timeline?.eventDate);
+    const layers = layersAsOf(zone.layers, activeSceneDate, eventDate);
     const statusOf = (rank: number) => statusOn(roads.updatesFor(rank), activeSceneDate ?? "");
     return { ...layers, blockedRoads: withStatus(layers.blockedRoads, statusOf) };
-  }, [zone.layers, activeSceneDate, timeline.window?.eventDate, activeDataset.timeline?.eventDate, roads.updates]);
+  }, [zone.layers, activeSceneDate, eventDate, roads.updates]);
+  const shownLayers = useMemo(() => visibleLayers(zoneLayers, overlays), [zoneLayers, overlays]);
+  const cutOffHistory = useMemo(() => {
+    const blockages = zone.layers.blockedRoads?.features ?? [];
+    return timeline.scenes.map(({ date }) => ({
+      date,
+      cutOffM:
+        eventDate && date < eventDate
+          ? 0
+          : blockages
+              .filter((feature) => statusOn(roads.updatesFor(Number(feature.properties?.rank)), date) !== "cleared")
+              .reduce((sum, feature) => sum + Number(feature.properties?.cut_off_m ?? 0), 0),
+    }));
+  }, [zone.layers.blockedRoads, timeline.scenes, eventDate, roads.updates]);
 
   useEffect(() => {
     const variantExists = activeDataset.variants.some((variant) => variant.id === activeVariantId);
@@ -163,7 +179,6 @@ function App() {
 
   const sentinelBand = source === "sentinel-2-swir" ? "swir" : source === "sentinel-2-cir" ? "cire" : source === "sentinel-2-ndvi" ? "ndvi" : "truecolor";
 
-  const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   const isDemo = !API_BASE || timeline.status === "fallback";
 
   const activeRasterUrl =
@@ -192,13 +207,6 @@ function App() {
       saveCategoryColors(next);
       return next;
     });
-  };
-
-  const handleDatasetChange = (datasetId: string) => {
-    const nextDataset = findDataset(availableDatasets, datasetId);
-    setActiveDatasetId(nextDataset.id);
-    setActiveVariantId(nextDataset.defaultVariantId);
-    setSelectedPoint(null);
   };
 
   const handleSceneChange = (date: string) => {
@@ -272,14 +280,12 @@ function App() {
           activeCityId={activeCityId}
           onCitySelect={setActiveCityId}
           dataLoading={timeline.status === "loading"}
-          zoneLayers={zoneLayers}
+          zoneLayers={shownLayers}
           focus={focus}
         />
       </Suspense>
 
       <Sidebar
-        datasets={availableDatasets}
-        activeDataset={activeDataset}
         basemapMode={basemapMode}
         activeFilters={activeFilters}
         points={visiblePoints}
@@ -288,9 +294,7 @@ function App() {
         incidentAnnotations={incidents.annotations}
         collapsed={sidebarCollapsed}
         categoryColors={categoryColors}
-        timelineStatus={timeline.status}
         onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
-        onDatasetChange={handleDatasetChange}
         onBasemapChange={setBasemapMode}
         onToggleFilter={handleToggleFilter}
         onCategoryColorChange={handleCategoryColorChange}
@@ -298,7 +302,6 @@ function App() {
         onSourceChange={handleSourceChange}
         demoMode={isDemo}
         activeCityId={activeCityId}
-        onCitySelect={setActiveCityId}
         showPoints={showPoints}
         onShowPointsToggle={setShowPoints}
         overlays={overlays}
@@ -307,13 +310,17 @@ function App() {
         detectionMetrics={zone.metrics}
         onFocus={setFocus}
         onRoadStatus={(rank, status) => activeSceneDate && roads.setStatus(rank, status, activeSceneDate)}
+        zoneLayers={zoneLayers}
+        cutOffHistory={cutOffHistory}
+        activeDate={activeSceneDate}
+        roadsShared={roads.shared}
       />
 
       <TimelineBar
         scenes={timeline.scenes}
         stops={timelineStops}
         activeSceneDate={activeSceneDate}
-        eventDate={timeline.window?.eventDate ?? undefined}
+        eventDate={eventDate}
         source={source}
         sidebarCollapsed={sidebarCollapsed}
         onSceneChange={handleSceneChange}

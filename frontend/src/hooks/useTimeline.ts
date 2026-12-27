@@ -15,7 +15,8 @@ export function useTimeline(
   enabled: boolean = true,
   bbox: [number, number, number, number] | null = null,
   source: string | null = null,
-  fallbackDates?: readonly string[]
+  fallbackDates?: readonly string[],
+  zone?: string
 ): TimelineState {
   const [state, setState] = useState<TimelineState>({
     status: "fallback",
@@ -43,6 +44,9 @@ export function useTimeline(
     }
     if (source) {
       params.append("source", source);
+    }
+    if (zone) {
+      params.append("zone", zone);
     }
     const query = params.toString() ? `?${params.toString()}` : "";
 
@@ -73,7 +77,7 @@ export function useTimeline(
     return () => {
       controller.abort();
     };
-  }, [datasetId, apiBaseUrl, enabled, bbox?.join(","), source, fallbackDates]);
+  }, [datasetId, apiBaseUrl, enabled, bbox?.join(","), source, fallbackDates, zone]);
 
   return state;
 }

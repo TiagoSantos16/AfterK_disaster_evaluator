@@ -24,8 +24,6 @@
   .timeline-bar {
     left: 0.7rem;
     right: 4.5rem;
-    width: auto;
-    transform: none;
     gap: 0.45rem;
     padding: 0.45rem 0.6rem 0.3rem;
   }

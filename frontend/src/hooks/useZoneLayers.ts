@@ -16,6 +16,15 @@ const FILE_NAMES: Record<keyof ZoneLayers, string> = {
   cutOffStreets: "cut-off-streets",
 };
 
+// The zone summary needs these even when their overlay is off.
+const ALWAYS: Array<keyof ZoneLayers> = ["detectedDamage", "blockedRoads", "cutOffStreets"];
+
+const toggled = (overlays: Overlays) =>
+  (Object.keys(FILES) as OverlayKey[]).filter((key) => overlays[key]).flatMap((key) => FILES[key]);
+
+export const visibleLayers = (layers: ZoneLayers, overlays: Overlays): ZoneLayers =>
+  Object.fromEntries(toggled(overlays).map((key) => [key, layers[key]]));
+
 const cache = new Map<string, Promise<FeatureCollection | null>>();
 
 const loadLayer = (zoneId: string, name: string) => {
@@ -46,7 +55,7 @@ export function useZoneLayers(zoneId: string, overlays: Overlays) {
 
   useEffect(() => {
     let cancelled = false;
-    const wanted = (Object.keys(FILES) as OverlayKey[]).filter((key) => overlays[key]).flatMap((key) => FILES[key]);
+    const wanted = new Set([...ALWAYS, ...toggled(overlays)]);
 
     for (const key of wanted) {
       void loadLayer(zoneId, FILE_NAMES[key]).then((data) => {

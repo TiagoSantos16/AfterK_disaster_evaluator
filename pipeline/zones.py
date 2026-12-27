@@ -1,13 +1,11 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-# Same bounding boxes as frontend/src/config/cities.ts (west, south, east, north).
-ZONES: dict[str, tuple[float, float, float, float]] = {
-    "marinha-grande": (-9.05, 39.71, -8.88165, 39.79),
-    "leiria": (-8.91138, 39.668, -8.689, 39.812),
-    "ourem": (-8.60296, 39.63896, -8.54682, 39.67507),
-}
+# The storm being followed. Bounding boxes match frontend/src/config/cities.ts (west, south, east, north).
+EVENT = json.loads((Path(__file__).parent / "event.json").read_text())
+ZONES: dict[str, tuple[float, ...]] = {zone: tuple(bbox) for zone, bbox in EVENT["zones"].items()}
 
 LAYERS_DIR = Path(__file__).resolve().parents[1] / "frontend" / "public" / "layers"
 

@@ -102,7 +102,6 @@ export type ZoneLayers = Partial<
 export interface DetectionMetrics {
   pre: string;
   post: string;
-  threshold: number;
   precision: number;
   recall: number;
   f1: number;

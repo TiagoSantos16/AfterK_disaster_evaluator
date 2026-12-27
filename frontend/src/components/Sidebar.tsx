@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import type { FeatureCollection } from "geojson";
-import { CheckCircle2, ChevronLeft, ChevronRight, Globe2, Route } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import {
   BasemapMode,
   CitySatelliteSource,
-  DatasetConfig,
   DamageClass,
   DamagePoint,
   DetectionMetrics,
@@ -14,15 +13,14 @@ import {
   OverlayKey,
   Overlays,
   RoadStatus,
-  TimelineStatus,
+  ZoneLayers,
 } from "../types/dataset";
 import { CategoryColors } from "../config/categoryColors";
 import { SOURCE_LABELS, isDemoSourceAvailable } from "../config/cities";
 import { clearFirst, clearingProgress } from "../utils/roads";
+import ZoneSummary from "./ZoneSummary";
 
 type SidebarProps = {
-  datasets: DatasetConfig[];
-  activeDataset: DatasetConfig;
   basemapMode: BasemapMode;
   activeFilters: Record<DamageClass, boolean>;
   points: DamagePoint[];
@@ -31,9 +29,7 @@ type SidebarProps = {
   incidentAnnotations: Record<string, IncidentAnnotation>;
   collapsed: boolean;
   categoryColors: CategoryColors;
-  timelineStatus: TimelineStatus;
   onToggleCollapse: () => void;
-  onDatasetChange: (datasetId: string) => void;
   onBasemapChange: (mode: BasemapMode) => void;
   onToggleFilter: (damageClass: DamageClass) => void;
   onCategoryColorChange: (damageClass: DamageClass, color: string) => void;
@@ -41,7 +37,6 @@ type SidebarProps = {
   onSourceChange: (source: CitySatelliteSource) => void;
   demoMode: boolean;
   activeCityId: string;
-  onCitySelect: (id: string) => void;
   showPoints: boolean;
   onShowPointsToggle: (enabled: boolean) => void;
   overlays: Overlays;
@@ -50,15 +45,19 @@ type SidebarProps = {
   detectionMetrics: DetectionMetrics | null;
   onFocus: (center: [number, number]) => void;
   onRoadStatus: (rank: number, status: RoadStatus) => void;
+  zoneLayers: ZoneLayers;
+  cutOffHistory: Array<{ date: string; cutOffM: number }>;
+  activeDate: string | null;
+  roadsShared: boolean;
 };
 
 const NEXT_STATUS: Record<RoadStatus, RoadStatus> = { blocked: "working", working: "cleared", cleared: "blocked" };
 const STATUS_LABELS: Record<RoadStatus, string> = { blocked: "Blocked", working: "Clearing", cleared: "Cleared" };
 
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
-  { key: "fallen_tree", label: "Fallen Trees" },
-  { key: "damaged_house", label: "Damaged Houses" },
-  { key: "broken_light", label: "Broken Street Lights" },
+  { key: "fallen_tree", label: "Fallen trees" },
+  { key: "damaged_house", label: "Damaged houses" },
+  { key: "broken_light", label: "Broken street lights" },
 ];
 
 const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
@@ -67,30 +66,15 @@ const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
   { key: "blockedRoads", label: "Blocked roads" },
 ];
 
-const toggleStyle = {
-  display: "flex",
-  alignItems: "center",
-  gap: "8px",
-  padding: "10px",
-  marginTop: "12px",
-  width: "100%",
-  justifyContent: "center",
-  border: "1px solid var(--hairline)",
-  backgroundColor: "var(--panel-bg)",
-  cursor: "pointer",
-};
-
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
-const basemapLabels: Array<{ key: BasemapMode; label: string; description: string }> = [
-  { key: "satellite", label: "Satellite", description: "Raw imagery" },
-  { key: "map", label: "Map", description: "Street / vector map" },
-  { key: "osm", label: "OSM Segmentation", description: "Semantic OSM mask" },
+const basemapLabels: Array<{ key: BasemapMode; label: string }> = [
+  { key: "satellite", label: "Satellite" },
+  { key: "map", label: "Streets" },
+  { key: "osm", label: "Land use" },
 ];
 
 function Sidebar({
-  datasets,
-  activeDataset,
   basemapMode,
   activeFilters,
   points,
@@ -99,9 +83,7 @@ function Sidebar({
   incidentAnnotations,
   collapsed,
   categoryColors,
-  timelineStatus,
   onToggleCollapse,
-  onDatasetChange,
   onBasemapChange,
   onToggleFilter,
   onCategoryColorChange,
@@ -109,7 +91,6 @@ function Sidebar({
   onSourceChange,
   demoMode,
   activeCityId,
-  onCitySelect,
   showPoints,
   onShowPointsToggle,
   overlays,
@@ -118,6 +99,10 @@ function Sidebar({
   detectionMetrics,
   onFocus,
   onRoadStatus,
+  zoneLayers,
+  cutOffHistory,
+  activeDate,
+  roadsShared,
 }: SidebarProps) {
   const metrics = useMemo(() => {
     const total = points.length;
@@ -140,113 +125,28 @@ function Sidebar({
     <aside className={`control-panel ${collapsed ? "is-collapsed" : ""}`} aria-label="Disaster dashboard controls">
       <div className="panel-scroll">
         <div className="panel-header">
-          <div>
-            <p className="eyebrow">Municipal damage assessment</p>
-            <h1>Disaster Impact Dashboard</h1>
-            <p className="subtitle">{activeDataset.city}</p>
-          </div>
+          <h1>AfterK</h1>
           <button type="button" className="icon-button" onClick={onToggleCollapse} aria-label="Collapse sidebar">
             {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
           </button>
         </div>
-        <p className="subtitle panel-source">Data source: {SOURCE_LABELS[source]}</p>
-        <p className="subtitle panel-source">
-          {timelineStatus === "live"
-            ? "Timeline: live satellite captures"
-            : timelineStatus === "loading"
-              ? "Timeline: loading…"
-              : "Timeline: offline fallback"}
-        </p>
 
-<section className="control-group">
-          <h2>
-            <Globe2 size={14} /> Source
-          </h2>
-          <select
-            className="field"
-            value={source}
-            onChange={(e) => onSourceChange(e.target.value as CitySatelliteSource)}
-          >
-            <option value="sentinel-2-rgb">Copernicus Sentinel-2 RGB</option>
-            <option value="sentinel-2-swir">Copernicus Sentinel-2 SWIR</option>
-            <option value="sentinel-2-cir">Copernicus Sentinel-2 CIR</option>
-            <option value="sentinel-2-ndvi">Copernicus Sentinel-2 NDVI</option>
-            <option value="esri">Esri World Imagery</option>
-          </select>
-          {demoMode && !isDemoSourceAvailable(source) && (
-            <p className="field-hint">
-              {SOURCE_LABELS[source]} is not included in this hosted demo. Clone the repo and run it locally to see it.
-            </p>
-          )}
-        </section>
-
-        <section className="control-group">
-          <h2>
-            <Globe2 size={14} /> Basemap
-          </h2>
-          <div className="mode-switcher" role="group" aria-label="Basemap switcher">
-            {basemapLabels.map((mode) => (
-              <button
-                key={mode.key}
-                type="button"
-                className={`mode-button ${basemapMode === mode.key ? "is-active" : ""}`}
-                onClick={() => onBasemapChange(mode.key)}
-              >
-                <span>{mode.label}</span>
-                <small>{mode.description}</small>
-              </button>
-))}
-          </div>
-        </section>
-
-        <section className="control-group">
-          <h2>
-            <Globe2 size={14} /> Overlays
-          </h2>
-          <button
-            type="button"
-            className={`toggle-button ${showPoints ? "is-on" : "is-off"}`}
-            onClick={() => onShowPointsToggle(!showPoints)}
-            aria-pressed={showPoints}
-            style={toggleStyle}
-          >
-            <span className={`toggle-dot ${showPoints ? "is-on" : "is-off"}`} />
-            Damage points: {showPoints ? "ON" : "OFF"}
-          </button>
-          {overlayLabels.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              className={`toggle-button ${overlays[item.key] ? "is-on" : "is-off"}`}
-              onClick={() => onToggleOverlay(item.key)}
-              aria-pressed={overlays[item.key]}
-              style={toggleStyle}
-            >
-              <span className={`toggle-dot ${overlays[item.key] ? "is-on" : "is-off"}`} />
-              {item.label}
-            </button>
-          ))}
-          {overlays.detectedDamage && detectionMetrics && (
-            <p className="field-hint">
-              Sentinel-2 {detectionMetrics.pre} vs scenes up to {detectionMetrics.post}. Against Copernicus:{" "}
-              {percent(detectionMetrics.precision)} precision, {percent(detectionMetrics.recall)} recall.
-            </p>
-          )}
-        </section>
+        <ZoneSummary zoneId={activeCityId} layers={zoneLayers} history={cutOffHistory} activeDate={activeDate} />
 
         {ranked.length > 0 && (
           <section className="control-group">
-            <h2>
-              <Route size={14} /> Clear first
-            </h2>
+            <h2>Clear first</h2>
             <p className="field-hint">
-              {progress.cleared} of {progress.total} cleared, {progress.reconnectedM} m of street reconnected.
+              {progress.cleared} of {progress.total} cleared, {progress.reconnectedM} m of street reconnected.{" "}
+              {roadsShared ? "Progress is shared with everyone on this server." : "Progress is saved in this browser."}
             </p>
             <ol className="priority-list">
               {priorities.map((item) => (
                 <li key={item.rank}>
                   <button type="button" onClick={() => onFocus(item.center)}>
-                    <strong>#{item.rank}</strong> {item.cut_off_m} m of street cut off
+                    <span>
+                      <strong>#{item.rank}</strong> {item.cut_off_m} m of street cut off
+                    </span>
                     <small>
                       {item.length_m} m to clear, {item.probability} probability
                     </small>
@@ -265,55 +165,101 @@ function Sidebar({
         )}
 
         <section className="control-group">
-          <h2>Category Filters</h2>
-          {filterLabels.map((item) => (
-            <div className="filter-item" key={item.key}>
-              <label className="filter-label">
-                <input
-                  type="checkbox"
-                  checked={activeFilters[item.key]}
-                  onChange={() => onToggleFilter(item.key)}
-                />
-                <span>{item.label}</span>
-              </label>
-              <input
-                type="color"
-                className="filter-swatch"
-                value={categoryColors[item.key]}
-                title={`${item.label} color`}
-                aria-label={`${item.label} color`}
-                onChange={(event) => onCategoryColorChange(item.key, event.target.value)}
-              />
-            </div>
+          <h2>Layers</h2>
+          {overlayLabels.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className="layer-toggle"
+              onClick={() => onToggleOverlay(item.key)}
+              aria-pressed={overlays[item.key]}
+            >
+              <span className={`toggle-dot ${overlays[item.key] ? "is-on" : "is-off"}`} />
+              {item.label}
+            </button>
           ))}
+          {overlays.detectedDamage && detectionMetrics && (
+            <p className="field-hint">
+              Sentinel-2 up to {detectionMetrics.post}, model trained on Leiria. Against Copernicus:{" "}
+              {percent(detectionMetrics.precision)} precision, {percent(detectionMetrics.recall)} recall.
+            </p>
+          )}
+          <button
+            type="button"
+            className="layer-toggle"
+            onClick={() => onShowPointsToggle(!showPoints)}
+            aria-pressed={showPoints}
+          >
+            <span className={`toggle-dot ${showPoints ? "is-on" : "is-off"}`} />
+            Field reports
+          </button>
+          {showPoints && (
+            <div className="field-reports">
+              {filterLabels.map((item) => (
+                <div className="filter-item" key={item.key}>
+                  <label className="filter-label">
+                    <input
+                      type="checkbox"
+                      checked={activeFilters[item.key]}
+                      onChange={() => onToggleFilter(item.key)}
+                    />
+                    <span>{item.label}</span>
+                  </label>
+                  <input
+                    type="color"
+                    className="filter-swatch"
+                    value={categoryColors[item.key]}
+                    title={`${item.label} color`}
+                    aria-label={`${item.label} color`}
+                    onChange={(event) => onCategoryColorChange(item.key, event.target.value)}
+                  />
+                </div>
+              ))}
+              <p className="field-hint">
+                {metrics.total} reports, {metrics.highSeverity} high severity, {metrics.resolved} resolved,{" "}
+                {metrics.notes} notes.
+              </p>
+            </div>
+          )}
         </section>
 
-        <section className="kpi-grid kpi-grid--compact" aria-label="Key metrics">
-          <article className="kpi-card">
-            <span>Total Incidents</span>
-            <strong>{metrics.total}</strong>
-          </article>
-          <article className="kpi-card">
-            <span>High Severity</span>
-            <strong>{metrics.highSeverity}</strong>
-          </article>
-          <article className="kpi-card">
-            <span>Resolved / Active</span>
-            <strong>
-              {metrics.resolved} / {metrics.active}
-            </strong>
-          </article>
-          <article className="kpi-card">
-            <span>Notes</span>
-            <strong>{metrics.notes}</strong>
-          </article>
+        <section className="control-group">
+          <h2>Imagery</h2>
+          <select
+            className="field"
+            value={source}
+            aria-label="Imagery source"
+            onChange={(e) => onSourceChange(e.target.value as CitySatelliteSource)}
+          >
+            <option value="sentinel-2-rgb">Sentinel-2 true colour</option>
+            <option value="sentinel-2-swir">Sentinel-2 SWIR</option>
+            <option value="sentinel-2-cir">Sentinel-2 colour infrared</option>
+            <option value="sentinel-2-ndvi">Sentinel-2 NDVI</option>
+            <option value="esri">Esri World Imagery</option>
+          </select>
+          {demoMode && !isDemoSourceAvailable(source) && (
+            <p className="field-hint is-warning">
+              {SOURCE_LABELS[source]} is not included in this hosted demo. Clone the repo and run it locally to see it.
+            </p>
+          )}
+          <div className="mode-switcher" role="group" aria-label="Basemap">
+            {basemapLabels.map((mode) => (
+              <button
+                key={mode.key}
+                type="button"
+                className={`mode-button ${basemapMode === mode.key ? "is-active" : ""}`}
+                onClick={() => onBasemapChange(mode.key)}
+                aria-pressed={basemapMode === mode.key}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
         </section>
 
         {selectedPoint && (
-          <section className="selection-card" aria-label="Selected incident">
-            <h2>
-              <CheckCircle2 size={14} /> Selected Incident
-            </h2>
+          <section className="selection-card" aria-label="Selected report">
+            <h2>Selected report</h2>
             <p>ID: {selectedPoint.properties.id}</p>
             <p>Class: {selectedPoint.properties.class}</p>
             <p>Severity: {selectedPoint.properties.severity.toFixed(2)}</p>

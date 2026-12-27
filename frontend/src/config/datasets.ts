@@ -10,7 +10,7 @@ export const datasets: DatasetConfig[] = [
     description: "Windstorm aftermath with power and housing damage near industrial and residential blocks.",
     rawRasterUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     bounds: [-9.051361, 39.717751, -8.76709, 39.783213],
-    timeline: { start: "2026-01-18", eventDate: "2026-01-27", end: "2026-03-17" },
+    timeline: { start: "2026-01-06", eventDate: "2026-01-27", end: "2026-03-31" },
     variants: [
       {
         id: "pre-storm-2026-01-18",

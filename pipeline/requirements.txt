@@ -4,3 +4,5 @@ pystac-client==0.9.1
 networkx==3.7
 numpy==2.5.5
 pytest==8.3.4
+scipy==1.18.1
+scikit-learn==1.10.0

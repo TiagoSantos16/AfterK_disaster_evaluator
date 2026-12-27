@@ -241,7 +241,7 @@ export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo
     new GeoJsonLayer({
       id: "detected-damage-layer",
       data: layers.detectedDamage,
-      getFillColor: [34, 211, 238, 50],
+      getFillColor: (feature: Feature) => [34, 211, 238, feature.properties?.severity === 3 ? 120 : 50],
       getLineColor: [34, 211, 238, 230],
       lineWidthUnits: "pixels",
       getLineWidth: 1.5,
@@ -276,7 +276,8 @@ export const zoneDamageTooltip = (layerId: string | undefined, properties: Recor
     return `${severity} forest damage (Copernicus EMSN233) | ${properties.forest}`;
   }
   if (layerId === "detected-damage-layer") {
-    return `Detected from Sentinel-2 on ${properties.date} | ${properties.area_ha} ha`;
+    const severity = properties.severity === 3 ? "High" : "Moderate";
+    return `${severity} damage detected from Sentinel-2 on ${properties.date} | ${properties.area_ha} ha`;
   }
   if (layerId === "blocked-roads-layer") {
     const cutOff = Number(properties.cut_off_m);

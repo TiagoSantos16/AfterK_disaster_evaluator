@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
 import { CitySatelliteSource, TimelineScene, TimelineStop } from "../types/dataset";
-import { dayRangeForScenes, fractionForDate, nearestSceneForFraction, parseDateIso } from "../utils/timeline";
+import { dayRangeForScenes, fractionForDate, nearestSceneForFraction, parseDateIso, shortDate } from "../utils/timeline";
 
 type TimelineBarProps = {
   scenes: TimelineScene[];
@@ -15,6 +15,7 @@ type TimelineBarProps = {
 };
 
 const PLAY_INTERVAL_MS = 1100;
+const fullDate = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
 
 function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sidebarCollapsed, onSceneChange }: TimelineBarProps) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -260,13 +261,12 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
           style={{ width: `${Math.max(0, Math.min(1, knobFraction)) * 100}%` }}
         />
         {showEventMarker && eventFraction !== null && (
-          <span
-            className="timeline-event-marker"
-            style={{ left: `${eventFraction * 100}%` }}
-            title={`Storm: ${eventDate}`}
-          >
-            <span className="timeline-event-label">storm</span>
-          </span>
+          <>
+            <span className="timeline-event-marker" style={{ left: `${eventFraction * 100}%` }} title={`Storm: ${eventDate}`} />
+            <span className="timeline-event-label" style={{ left: `${eventFraction * 100}%` }}>
+              Storm
+            </span>
+          </>
         )}
         {orderedStops.length > 0
           ? orderedStops.map((stop, index) => (
@@ -283,10 +283,10 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
                 }}
               >
                 <span className="tick-dot" />
-                <span className="tick-date">{stop.date.slice(8, 10)}-{stop.date.slice(5, 7)}</span>
+                <span className="tick-date">{shortDate(stop.date, orderedStops[index - 1]?.date)}</span>
               </button>
             ))
-          : scenes.map((scene: TimelineScene) => (
+          : scenes.map((scene: TimelineScene, index) => (
               <button
                 key={scene.itemId}
                 type="button"
@@ -300,7 +300,7 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
                 }}
               >
                 <span className="tick-dot" />
-                <span className="tick-date">{scene.date.slice(8, 10)}-{scene.date.slice(5, 7)}</span>
+                <span className="tick-date">{shortDate(scene.date, scenes[index - 1]?.date)}</span>
               </button>
             ))}
         <div
@@ -317,6 +317,7 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
         />
       </div>
       <p className="timeline-readout">
+        {activeSceneDate && <strong>{fullDate(activeSceneDate)}</strong>}
         {activeScene?.cloudCover != null && <span>{Math.round(activeScene.cloudCover)}% cloud</span>}
       </p>
     </div>

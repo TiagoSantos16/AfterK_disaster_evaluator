@@ -17,3 +17,4 @@ research_data/
 frontend/dist/
 frontend/node_modules/
 frontend/tsconfig.tsbuildinfo
+pipeline/.cache/

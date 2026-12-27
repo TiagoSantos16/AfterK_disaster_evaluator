@@ -2,6 +2,7 @@ import { CitySatelliteSource, DamagePoint } from "../types/dataset";
 import marinhaGrande from "../../../data/demo/marinha-grande.geojson?raw";
 import leiria from "../../../data/demo/leiria.geojson?raw";
 import ourem from "../../../data/demo/ourem.geojson?raw";
+import captureDates from "../../../data/capture-dates.json";
 
 export const isSentinelSource = (s: CitySatelliteSource): boolean => s.startsWith("sentinel-2");
 
@@ -22,7 +23,7 @@ export type CityConfig = {
   satelliteSource: CitySatelliteSource;
   accent: string;
   defaultPoints: DamagePoint[];
-  captureDates?: readonly string[];
+  captureDates: readonly string[];
 };
 
 export const SOURCE_LABELS: Record<CitySatelliteSource, string> = {
@@ -45,6 +46,7 @@ export const cities: CityConfig[] = [
     satelliteSource: "sentinel-2-rgb",
     accent: "#F59E0B",
     defaultPoints: loadPoints(marinhaGrande),
+    captureDates: captureDates["marinha-grande"],
   },
   {
     id: "leiria",
@@ -55,6 +57,7 @@ export const cities: CityConfig[] = [
     satelliteSource: "sentinel-2-rgb",
     accent: "#06B6D4",
     defaultPoints: loadPoints(leiria),
+    captureDates: captureDates.leiria,
   },
   {
     id: "ourem",
@@ -66,7 +69,7 @@ export const cities: CityConfig[] = [
     accent: "#D946EF",
     defaultPoints: loadPoints(ourem),
     // Ourém sits on a different Sentinel-2 orbit, so it was not imaged on the shared dates.
-    captureDates: ["2026-01-18", "2026-01-28", "2026-02-22", "2026-03-11", "2026-03-24"],
+    captureDates: captureDates.ourem,
   },
 ];
 

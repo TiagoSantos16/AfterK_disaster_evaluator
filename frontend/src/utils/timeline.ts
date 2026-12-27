@@ -2,13 +2,13 @@ import { TimelineScene, TimelineStop } from "../types/dataset";
 
 const dayMs = 24 * 60 * 60 * 1000;
 
-export const FIXED_CAPTURE_DATES: readonly string[] = [
-  "2026-01-18",
-  "2026-01-26",
-  "2026-01-28",
-  "2026-02-20",
-  "2026-03-17",
-];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// The month is written only where it changes from the previous date, so long lists stay short.
+export const shortDate = (date: string, previous?: string): string => {
+  const day = Number(date.slice(8, 10));
+  return previous?.slice(0, 7) === date.slice(0, 7) ? `${day}` : `${MONTHS[Number(date.slice(5, 7)) - 1]} ${day}`;
+};
 
 export const parseDateIso = (isoDate: string): number => Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`);
 
@@ -21,7 +21,7 @@ export const dateDistanceInDays = (left: string, right: string): number => {
   return Math.round(Math.abs(parseDate(left).getTime() - parseDate(right).getTime()) / dayMs);
 };
 
-export const fixedDatesToScenes = (dates: readonly string[] = FIXED_CAPTURE_DATES): TimelineScene[] =>
+export const fixedDatesToScenes = (dates: readonly string[] = []): TimelineScene[] =>
   dates.map((date) => ({
     date,
     captureDate: `${date}T00:00:00Z`,
