@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
 import { CitySatelliteSource, TimelineScene, TimelineStop } from "../types/dataset";
-import { dayRangeForScenes, fractionForDate, nearestSceneForFraction, parseDateIso, shortDate } from "../utils/timeline";
+import { dayRangeForScenes, fractionForDate, monthLabels, nearestSceneForFraction, parseDateIso, shortDate } from "../utils/timeline";
 
 type TimelineBarProps = {
   scenes: TimelineScene[];
@@ -40,6 +40,14 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
     }
     return index / (orderedStops.length - 1);
   };
+
+  const months = useMemo(
+    () =>
+      orderedStops.length > 0
+        ? monthLabels(orderedStops.map((stop) => stop.date), fractionForStopIndex)
+        : monthLabels(scenes.map((scene) => scene.date), (index) => fractionForDate(scenes[index].date, fallbackWindow)),
+    [orderedStops, scenes, fallbackWindow]
+  );
 
   const stopIndexForFraction = (fraction: number): number => {
     if (orderedStops.length < 2) {
@@ -283,7 +291,6 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
                 }}
               >
                 <span className="tick-dot" />
-                <span className="tick-date">{shortDate(stop.date, orderedStops[index - 1]?.date)}</span>
               </button>
             ))
           : scenes.map((scene: TimelineScene, index) => (
@@ -300,9 +307,13 @@ function TimelineBar({ scenes, stops, activeSceneDate, eventDate, source, sideba
                 }}
               >
                 <span className="tick-dot" />
-                <span className="tick-date">{shortDate(scene.date, scenes[index - 1]?.date)}</span>
               </button>
             ))}
+        {months.map((month) => (
+          <span key={month.month} className="timeline-month" style={{ left: `${month.left * 100}%` }}>
+            {month.label}
+          </span>
+        ))}
         <div
           className="timeline-knob"
           role="slider"

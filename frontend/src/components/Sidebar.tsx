@@ -7,6 +7,7 @@ import {
   CitySatelliteSource,
   DamageClass,
   DamagePoint,
+  ClearingMetrics,
   DetectionMetrics,
   IncidentAnnotation,
   MapNote,
@@ -43,10 +44,11 @@ type SidebarProps = {
   onToggleOverlay: (key: OverlayKey) => void;
   blockedRoads?: FeatureCollection;
   detectionMetrics: DetectionMetrics | null;
+  clearingMetrics: ClearingMetrics | null;
   onFocus: (center: [number, number]) => void;
   onRoadStatus: (rank: number, status: RoadStatus) => void;
   zoneLayers: ZoneLayers;
-  cutOffHistory: Array<{ date: string; cutOffM: number }>;
+  cutOffHistory: Array<{ date: string; cutOffM: number; clearedHa: number }>;
   activeDate: string | null;
   roadsShared: boolean;
 };
@@ -63,6 +65,7 @@ const filterLabels: Array<{ key: DamageClass; label: string }> = [
 const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
   { key: "forestDamage", label: "Forest damage (Copernicus)" },
   { key: "detectedDamage", label: "Detected from Sentinel-2" },
+  { key: "clearedForest", label: "Cleared forest" },
   { key: "blockedRoads", label: "Blocked roads" },
 ];
 
@@ -97,6 +100,7 @@ function Sidebar({
   onToggleOverlay,
   blockedRoads,
   detectionMetrics,
+  clearingMetrics,
   onFocus,
   onRoadStatus,
   zoneLayers,
@@ -182,6 +186,13 @@ function Sidebar({
             <p className="field-hint">
               Sentinel-2 up to {detectionMetrics.post}, model trained on Leiria. Against Copernicus:{" "}
               {percent(detectionMetrics.precision)} precision, {percent(detectionMetrics.recall)} recall.
+            </p>
+          )}
+          {overlays.clearedForest && clearingMetrics && (
+            <p className="field-hint">
+              By {clearingMetrics.until}, {percent(clearingMetrics.damaged)} of the damaged forest is bare. The same test
+              finds {percent(clearingMetrics.intact)} of intact forest nearby, from normal logging or misreads.
+              {clearingMetrics.damaged < 2 * clearingMetrics.intact && " The two are close here, so read it as a rough trend."}
             </p>
           )}
           <button

@@ -9,11 +9,41 @@ import { shortDate } from "../utils/timeline";
 type ZoneSummaryProps = {
   zoneId: string;
   layers: ZoneLayers;
-  history: Array<{ date: string; cutOffM: number }>;
+  history: Array<{ date: string; cutOffM: number; clearedHa: number }>;
   activeDate: string | null;
 };
 
 const hectares = (value: number) => `${Math.round(value).toLocaleString("en")} ha`;
+
+type BarsProps = {
+  label: string;
+  values: Array<{ date: string; value: number; text: string }>;
+  activeDate: string | null;
+};
+
+function Bars({ label, values, activeDate }: BarsProps) {
+  const peak = Math.max(...values.map((item) => item.value), 1);
+  return (
+    <>
+      <p className="summary-chart-label">{label}</p>
+      <div className="summary-chart">
+        {values.map((item, index) => (
+          <div
+            key={item.date}
+            className={`summary-bar ${item.date === activeDate ? "is-active" : ""}`}
+            title={`${item.date}: ${item.text}`}
+          >
+            <span style={{ height: `${(item.value / peak) * 100}%` }} />
+            {/* Only the ends and the selected date are labelled, so many dates still fit. */}
+            {(index === 0 || index === values.length - 1 || item.date === activeDate) && (
+              <small>{shortDate(item.date)}</small>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 function ZoneSummary({ zoneId, layers, history, activeDate }: ZoneSummaryProps) {
   const summary = useMemo(() => {
@@ -23,11 +53,14 @@ function ZoneSummary({ zoneId, layers, history, activeDate }: ZoneSummaryProps) 
       damage
         .filter((feature) => !severity || feature.properties?.severity === severity)
         .reduce((sum, feature) => sum + Number(feature.properties?.area_ha ?? 0), 0);
+    const salvaged = (layers.clearedForest?.features ?? []).reduce(
+      (sum, feature) => sum + Number(feature.properties?.area_ha ?? 0),
+      0
+    );
     const cleared = blockages.filter((item) => item.status === "cleared").length;
-    return { damaged: area(), high: area(3), cleared, blockages };
+    return { damaged: area(), high: area(3), salvaged, cleared, blockages };
   }, [layers]);
 
-  const peak = Math.max(...history.map((item) => item.cutOffM), 1);
   const current = history.find((item) => item.date === activeDate);
   const suffix = `${zoneId}-${activeDate ?? "all"}`;
 
@@ -38,10 +71,12 @@ function ZoneSummary({ zoneId, layers, history, activeDate }: ZoneSummaryProps) 
         <article className="kpi-card">
           <span>Damaged forest</span>
           <strong>{hectares(summary.damaged)}</strong>
+          <small>{hectares(summary.high)} high severity</small>
         </article>
         <article className="kpi-card">
-          <span>High severity</span>
-          <strong>{hectares(summary.high)}</strong>
+          <span>Cleared since storm</span>
+          <strong>{hectares(summary.salvaged)}</strong>
+          {summary.damaged > 0 && <small>{Math.round((summary.salvaged / summary.damaged) * 100)}% of the damage</small>}
         </article>
         <article className="kpi-card">
           <span>Priority roads cleared</span>
@@ -56,22 +91,16 @@ function ZoneSummary({ zoneId, layers, history, activeDate }: ZoneSummaryProps) 
       </div>
       {summary.damaged === 0 && <p className="field-hint">No forest damage detected up to this date.</p>}
 
-      <p className="summary-chart-label">Street cut off on each date</p>
-      <div className="summary-chart">
-        {history.map((item, index) => (
-          <div
-            key={item.date}
-            className={`summary-bar ${item.date === activeDate ? "is-active" : ""}`}
-            title={`${item.date}: ${(item.cutOffM / 1000).toFixed(1)} km`}
-          >
-            <span style={{ height: `${(item.cutOffM / peak) * 100}%` }} />
-            {/* Only the ends and the selected date are labelled, so many dates still fit. */}
-            {(index === 0 || index === history.length - 1 || item.date === activeDate) && (
-              <small>{shortDate(item.date)}</small>
-            )}
-          </div>
-        ))}
-      </div>
+      <Bars
+        label="Street cut off on each date"
+        values={history.map((item) => ({ date: item.date, value: item.cutOffM, text: `${(item.cutOffM / 1000).toFixed(1)} km` }))}
+        activeDate={activeDate}
+      />
+      <Bars
+        label="Forest cleared by each date"
+        values={history.map((item) => ({ date: item.date, value: item.clearedHa, text: hectares(item.clearedHa) }))}
+        activeDate={activeDate}
+      />
 
       <div className="summary-export">
         <button

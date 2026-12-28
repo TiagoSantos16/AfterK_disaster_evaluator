@@ -35,8 +35,10 @@ INDICES = {"ndvi": ("nir", "red"), "nbr": ("nir", "swir22"), "ndmi": ("nir", "sw
 MODEL = Path(__file__).parent / "models" / "windthrow.joblib"
 PRE_WINDOW = EVENT["pre"]
 POST_CLOUD = 30  # % cloud above which a pass after the storm is skipped
+DETECT_DAYS = 90  # later passes only follow clearing, so summer dryness isn't read as storm damage
 CACHE = Path(__file__).parent / ".cache"
 MIN_PIXELS = 10  # 0.1 ha at 10 m
+CLEARED_DROP = 0.05  # NDVI and NBR loss beyond what intact forest lost over the same time
 WORLDCOVER = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{tile}_Map.tif"
 TREE_COVER = 10
 
@@ -115,12 +117,15 @@ def forest_mask(lonlat: tuple[float, ...], bands: dict) -> np.ndarray:
     return forest
 
 
+def ratio(bands: dict, a: str, b: str) -> np.ndarray:
+    return (bands[a] - bands[b]) / (bands[a] + bands[b] + 1e-6)
+
+
 def features(pre: dict, post: dict) -> np.ndarray:
     """One row of indices and band changes per pixel, plus the change averaged over the neighbourhood."""
     columns = []
     for a, b in INDICES.values():
-        before = (pre[a] - pre[b]) / (pre[a] + pre[b] + 1e-6)
-        after = (post[a] - post[b]) / (post[a] + post[b] + 1e-6)
+        before, after = ratio(pre, a, b), ratio(post, a, b)
         drop = np.nan_to_num(before - after)
         columns += [before, after, drop, *(uniform_filter(drop, size) for size in (5, 11, 21))]
     for name in ["red", "nir", "swir16", "swir22"]:
@@ -141,6 +146,28 @@ def detect(pre: dict, post: dict, models: dict, forest: np.ndarray | None = None
         severity[~forest] = 0
     kept = sieve((severity > 0).astype("uint8"), MIN_PIXELS).astype(bool)
     return np.where(kept, severity, 0), valid
+
+
+def clearing(scene: dict, valid: np.ndarray, damaged: np.ndarray, forest: np.ndarray, ref: np.ndarray, last: np.ndarray) -> np.ndarray:
+    """Forest that turned to bare soil, seen on this pass and the clear one before it.
+
+    Salvage crews leave bare ground. Each pixel is compared with its first clear pass
+    after the storm, minus the change in intact forest, so the season doesn't count.
+    """
+    now = np.stack([ratio(scene, *INDICES["ndvi"]), ratio(scene, *INDICES["nbr"])])
+    first = valid & np.isnan(ref[0])
+    ref[:, first] = now[:, first]
+    intact = valid & forest & ~damaged
+    bare = scene["scl"] == 5
+    if not intact.any() or bare[intact].mean() > 0.5:  # haze read as bare soil
+        return np.zeros(valid.shape, bool)
+
+    drop = ref - now
+    drop -= np.nanmedian(drop[:, intact], axis=1)[:, None, None]
+    hit = valid & bare & (drop > CLEARED_DROP).all(axis=0)
+    cleared = hit & last
+    last[valid] = hit[valid]
+    return cleared
 
 
 def to_polygons(mask: np.ndarray, transform) -> gpd.GeoDataFrame:
@@ -179,19 +206,39 @@ def run(zone: str, dates: list[str], truth: Path | None = None) -> dict[str, flo
 
     # Pixels are judged on the first scene where they are clear, so later scenes
     # only fill cloud gaps and don't pick up crops or logging after the storm.
-    checked = np.zeros(pre["red"].shape, bool)
-    damaged = np.zeros(pre["red"].shape, bool)
-    found = []
+    detect_until = str(np.datetime64(EVENT["date"]) + np.timedelta64(DETECT_DAYS, "D"))
+    shape = pre["red"].shape
+    checked = np.zeros(shape, bool)
+    damaged = np.zeros(shape, bool)
+    cleared = np.zeros(shape, bool)
+    background = np.zeros(shape, bool)
+    ref = np.full((2, *shape), np.nan)
+    last = np.zeros(shape, bool)
+    found, salvaged = [], []
     for date in sorted(dates):
-        severity, valid = detect(pre, scene_bands(date, bounds, lonlat), models, forest)
-        severity[checked] = 0
+        scene = scene_bands(date, bounds, lonlat)
+        severity, valid = detect(pre, scene, models, forest)
+        severity[checked | (date > detect_until)] = 0
         for grade in (2, 3):
             found.append(to_polygons(severity == grade, pre["transform"]).assign(date=date, severity=grade))
         damaged |= severity > 0
         checked |= valid
 
+        bare = clearing(scene, valid, damaged, forest, ref, last)
+        background |= sieve((bare & forest & ~damaged).astype("uint8"), MIN_PIXELS).astype(bool)
+        new = sieve((bare & damaged & ~cleared).astype("uint8"), MIN_PIXELS).astype(bool)
+        salvaged.append(to_polygons(new, pre["transform"]).assign(date=date))
+        cleared |= new
+
     polygons = gpd.GeoDataFrame(pd.concat(found, ignore_index=True), crs=CRS)
     print(zone, f"{polygons.area_ha.sum():.0f} ha damaged:", write_layer(polygons, zone, "detected-damage"))
+    polygons = gpd.GeoDataFrame(pd.concat(salvaged, ignore_index=True), crs=CRS)
+    print(zone, f"{polygons.area_ha.sum():.0f} ha cleared:", write_layer(polygons, zone, "cleared-forest"))
+    # The same test on intact forest shows how much normal logging and misreads add.
+    intact = forest & ~damaged
+    shares = {"damaged": round(cleared.sum() / max(damaged.sum(), 1), 3), "intact": round(background[intact].mean(), 3)}
+    (LAYERS_DIR / zone / "clearing-metrics.json").write_text(json.dumps({"until": max(dates), **shares}) + "\n")
+    print(zone, "cleared share", shares)
     if not truth:
         return None
 

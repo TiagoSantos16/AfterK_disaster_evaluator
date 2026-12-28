@@ -10,6 +10,23 @@ export const shortDate = (date: string, previous?: string): string => {
   return previous?.slice(0, 7) === date.slice(0, 7) ? `${day}` : `${MONTHS[Number(date.slice(5, 7)) - 1]} ${day}`;
 };
 
+// One label per month, centred under that month's dates, instead of a number under every date.
+export const monthLabels = (dates: string[], position: (index: number) => number) => {
+  const months: Array<{ month: string; label: string; positions: number[] }> = [];
+  dates.forEach((date, index) => {
+    const month = date.slice(0, 7);
+    if (months[months.length - 1]?.month !== month) {
+      months.push({ month, label: MONTHS[Number(date.slice(5, 7)) - 1], positions: [] });
+    }
+    months[months.length - 1].positions.push(position(index));
+  });
+  return months.map(({ month, label, positions }) => ({
+    month,
+    label,
+    left: positions.reduce((sum, value) => sum + value, 0) / positions.length,
+  }));
+};
+
 export const parseDateIso = (isoDate: string): number => Date.parse(`${isoDate.slice(0, 10)}T00:00:00Z`);
 
 const parseDate = (value: string): Date => {

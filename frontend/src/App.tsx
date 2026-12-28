@@ -45,6 +45,7 @@ const ESRI_WORLD_IMAGERY_URL =
 const initialOverlays: Overlays = {
   forestDamage: false,
   detectedDamage: true,
+  clearedForest: true,
   blockedRoads: true,
 };
 
@@ -120,8 +121,12 @@ function App() {
   const shownLayers = useMemo(() => visibleLayers(zoneLayers, overlays), [zoneLayers, overlays]);
   const cutOffHistory = useMemo(() => {
     const blockages = zone.layers.blockedRoads?.features ?? [];
+    const cleared = zone.layers.clearedForest?.features ?? [];
     return timeline.scenes.map(({ date }) => ({
       date,
+      clearedHa: cleared
+        .filter((feature) => feature.properties?.date <= date)
+        .reduce((sum, feature) => sum + Number(feature.properties?.area_ha ?? 0), 0),
       cutOffM:
         eventDate && date < eventDate
           ? 0
@@ -129,7 +134,7 @@ function App() {
               .filter((feature) => statusOn(roads.updatesFor(Number(feature.properties?.rank)), date) !== "cleared")
               .reduce((sum, feature) => sum + Number(feature.properties?.cut_off_m ?? 0), 0),
     }));
-  }, [zone.layers.blockedRoads, timeline.scenes, eventDate, roads.updates]);
+  }, [zone.layers.blockedRoads, zone.layers.clearedForest, timeline.scenes, eventDate, roads.updates]);
 
   useEffect(() => {
     const variantExists = activeDataset.variants.some((variant) => variant.id === activeVariantId);
@@ -308,6 +313,7 @@ function App() {
         onToggleOverlay={handleToggleOverlay}
         blockedRoads={overlays.blockedRoads ? zoneLayers.blockedRoads : undefined}
         detectionMetrics={zone.metrics}
+        clearingMetrics={zone.clearing}
         onFocus={setFocus}
         onRoadStatus={(rank, status) => activeSceneDate && roads.setStatus(rank, status, activeSceneDate)}
         zoneLayers={zoneLayers}

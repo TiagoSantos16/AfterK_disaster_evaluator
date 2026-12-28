@@ -248,6 +248,17 @@ export const zoneDamageLayers = (layers: ZoneLayers, onHover: (info: PickingInfo
       pickable: true,
       onHover,
     }),
+  layers.clearedForest &&
+    new GeoJsonLayer({
+      id: "cleared-forest-layer",
+      data: layers.clearedForest,
+      getFillColor: [234, 179, 8, 200],
+      getLineColor: [234, 179, 8, 240],
+      lineWidthUnits: "pixels",
+      getLineWidth: 1,
+      pickable: true,
+      onHover,
+    }),
   layers.cutOffStreets &&
     new GeoJsonLayer({
       id: "cut-off-streets-layer",
@@ -278,6 +289,9 @@ export const zoneDamageTooltip = (layerId: string | undefined, properties: Recor
   if (layerId === "detected-damage-layer") {
     const severity = properties.severity === 3 ? "High" : "Moderate";
     return `${severity} damage detected from Sentinel-2 on ${properties.date} | ${properties.area_ha} ha`;
+  }
+  if (layerId === "cleared-forest-layer") {
+    return `Cleared since the storm, first seen bare on ${properties.date} | ${properties.area_ha} ha`;
   }
   if (layerId === "blocked-roads-layer") {
     const cutOff = Number(properties.cut_off_m);

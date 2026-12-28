@@ -115,19 +115,14 @@
   box-shadow: 0 0 10px rgba(86, 200, 216, 0.75);
 }
 
-.tick-date {
+.timeline-month {
   position: absolute;
   bottom: 0;
-  left: 50%;
   transform: translateX(-50%);
   font-size: 0.7rem;
   color: var(--ink-dim);
   white-space: nowrap;
-}
-
-.timeline-tick:hover .tick-date,
-.timeline-tick.is-active .tick-date {
-  color: var(--accent-strong);
+  pointer-events: none;
 }
 
 .timeline-event-marker {

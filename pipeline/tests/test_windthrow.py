@@ -1,7 +1,7 @@
 import numpy as np
 
 import windthrow
-from windthrow import BANDS, detect, features
+from windthrow import BANDS, clearing, detect, features
 
 
 class DropModel:
@@ -52,6 +52,25 @@ def test_clouds_and_non_forest_are_skipped():
     severity, valid = detect(scene(0.8), scene(0.4, scl=9), MODELS)
     assert not severity.any()
     assert not valid.any()
+
+
+def test_clearing_needs_bare_soil_on_two_passes():
+    damaged = np.zeros((20, 20), bool)
+    damaged[:10] = True
+    forest = np.ones((20, 20), bool)
+    valid = np.ones((20, 20), bool)
+    ref, last = np.full((2, 20, 20), np.nan), np.zeros((20, 20), bool)
+
+    salvaged = scene(0.6)
+    salvaged["nir"][:5] = scene(0.2)["nir"][:5]
+    salvaged["swir22"][:5] = salvaged["nir"][:5]
+    salvaged["scl"][:5] = 5
+
+    assert not clearing(scene(0.6), valid, damaged, forest, ref, last).any()
+    assert not clearing(salvaged, valid, damaged, forest, ref, last).any()
+    cleared = clearing(salvaged, valid, damaged, forest, ref, last)
+    assert cleared[:5].all()
+    assert not cleared[5:].any()
 
 
 class Item:

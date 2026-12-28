@@ -335,6 +335,13 @@ select.field {
   color: var(--ink-dim);
 }
 
+.kpi-card small {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+}
+
 .kpi-card strong {
   display: block;
   margin-top: 0.22rem;
