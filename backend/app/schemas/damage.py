@@ -75,6 +75,14 @@ class RoadUpdate(BaseModel):
     date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
 
 
+class ReportStatus(BaseModel):
+    status: Literal["active", "resolved"]
+
+
+class ReportImport(BaseModel):
+    features: list[DamagePoint]
+
+
 class DamageListResponse(BaseModel):
     dataset_id: str
     data: list[DamagePoint]

@@ -372,6 +372,11 @@ select.field {
   accent-color: var(--accent);
 }
 
+.field-reports .filter-label {
+  padding: 0.12rem 0;
+  font-size: 0.88rem;
+}
+
 .filter-label {
   display: flex;
   align-items: center;
@@ -387,30 +392,45 @@ select.field {
   text-overflow: ellipsis;
 }
 
-.filter-swatch {
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 1px solid var(--hairline-strong);
-  border-radius: 50%;
-  background: none;
+.import-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  color: var(--ink-dim);
+  font-size: 0.8rem;
   cursor: pointer;
-  -webkit-appearance: none;
-  appearance: none;
 }
 
-.filter-swatch::-webkit-color-swatch-wrapper {
-  padding: 0;
+.import-button:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
-.filter-swatch::-webkit-color-swatch {
-  border: none;
-  border-radius: 50%;
+.import-button input {
+  display: none;
 }
 
-.filter-swatch::-moz-color-swatch {
-  border: none;
-  border-radius: 50%;
+.status-button {
+  margin-top: 0.5rem;
+  padding: 0.35rem 0.7rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.status-button.is-blocked {
+  color: var(--ink);
+}
+
+.status-button.is-cleared {
+  color: #4ade80;
 }
 
 /* selection card */

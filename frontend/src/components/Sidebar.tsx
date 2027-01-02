@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { FeatureCollection } from "geojson";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Upload } from "lucide-react";
 
 import {
   BasemapMode,
@@ -16,8 +16,7 @@ import {
   RoadStatus,
   ZoneLayers,
 } from "../types/dataset";
-import { CategoryColors } from "../config/categoryColors";
-import { SOURCE_LABELS, isDemoSourceAvailable } from "../config/cities";
+import { SOURCE_LABELS, findCity, isDemoSourceAvailable } from "../config/cities";
 import { clearFirst, clearingProgress } from "../utils/roads";
 import ZoneSummary from "./ZoneSummary";
 
@@ -29,11 +28,13 @@ type SidebarProps = {
   selectedPoint: DamagePoint | null;
   incidentAnnotations: Record<string, IncidentAnnotation>;
   collapsed: boolean;
-  categoryColors: CategoryColors;
   onToggleCollapse: () => void;
   onBasemapChange: (mode: BasemapMode) => void;
   onToggleFilter: (damageClass: DamageClass) => void;
-  onCategoryColorChange: (damageClass: DamageClass, color: string) => void;
+  onImportReports: (file: File) => void;
+  importMessage: string | null;
+  onReportStatus: (point: DamagePoint, status: DamagePoint["properties"]["status"]) => void;
+  reportsShared: boolean;
   source: CitySatelliteSource;
   onSourceChange: (source: CitySatelliteSource) => void;
   demoMode: boolean;
@@ -59,7 +60,7 @@ const STATUS_LABELS: Record<RoadStatus, string> = { blocked: "Blocked", working:
 const filterLabels: Array<{ key: DamageClass; label: string }> = [
   { key: "fallen_tree", label: "Fallen trees" },
   { key: "damaged_house", label: "Damaged houses" },
-  { key: "broken_light", label: "Broken street lights" },
+  { key: "broken_light", label: "Power and street lights" },
 ];
 
 const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
@@ -68,6 +69,12 @@ const overlayLabels: Array<{ key: OverlayKey; label: string }> = [
   { key: "clearedForest", label: "Cleared forest" },
   { key: "blockedRoads", label: "Blocked roads" },
 ];
+
+const CLASS_LABELS: Record<DamageClass, string> = Object.fromEntries(
+  filterLabels.map((item) => [item.key, item.label.replace(/s$/, "")])
+) as Record<DamageClass, string>;
+
+const severityLabel = (severity: number) => (severity >= 0.7 ? "High" : severity >= 0.45 ? "Moderate" : "Low");
 
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
@@ -85,11 +92,13 @@ function Sidebar({
   selectedPoint,
   incidentAnnotations,
   collapsed,
-  categoryColors,
   onToggleCollapse,
   onBasemapChange,
   onToggleFilter,
-  onCategoryColorChange,
+  onImportReports,
+  importMessage,
+  onReportStatus,
+  reportsShared,
   source,
   onSourceChange,
   demoMode,
@@ -207,28 +216,34 @@ function Sidebar({
           {showPoints && (
             <div className="field-reports">
               {filterLabels.map((item) => (
-                <div className="filter-item" key={item.key}>
-                  <label className="filter-label">
-                    <input
-                      type="checkbox"
-                      checked={activeFilters[item.key]}
-                      onChange={() => onToggleFilter(item.key)}
-                    />
-                    <span>{item.label}</span>
-                  </label>
-                  <input
-                    type="color"
-                    className="filter-swatch"
-                    value={categoryColors[item.key]}
-                    title={`${item.label} color`}
-                    aria-label={`${item.label} color`}
-                    onChange={(event) => onCategoryColorChange(item.key, event.target.value)}
-                  />
-                </div>
+                <label className="filter-label" key={item.key}>
+                  <input type="checkbox" checked={activeFilters[item.key]} onChange={() => onToggleFilter(item.key)} />
+                  <span>{item.label}</span>
+                </label>
               ))}
               <p className="field-hint">
-                {metrics.total} reports, {metrics.highSeverity} high severity, {metrics.resolved} resolved,{" "}
-                {metrics.notes} notes.
+                {findCity(activeCityId)?.reportsSource ?? "Demo reports"}. {metrics.active} open, {metrics.resolved} resolved,{" "}
+                {metrics.highSeverity} high severity.
+              </p>
+              <label className="import-button">
+                <Upload size={13} /> Import reports
+                <input
+                  type="file"
+                  accept=".csv,.geojson,.json"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (file) {
+                      onImportReports(file);
+                    }
+                    event.target.value = "";
+                  }}
+                />
+              </label>
+              <p className="field-hint">
+                {importMessage ??
+                  `CSV with lat, lon and category columns, or GeoJSON points. ${
+                    reportsShared ? "Imports are shared with everyone on this server." : "Imports are saved in this browser."
+                  }`}
               </p>
             </div>
           )}
@@ -270,14 +285,21 @@ function Sidebar({
 
         {selectedPoint && (
           <section className="selection-card" aria-label="Selected report">
-            <h2>Selected report</h2>
-            <p>ID: {selectedPoint.properties.id}</p>
-            <p>Class: {selectedPoint.properties.class}</p>
-            <p>Severity: {selectedPoint.properties.severity.toFixed(2)}</p>
-            <p>Status: {selectedPoint.properties.status}</p>
-            {incidentAnnotations[selectedPoint.properties.id]?.priority && (
-              <p className="priority-badge">Priority</p>
-            )}
+            <h2>{CLASS_LABELS[selectedPoint.properties.class]}</h2>
+            <p>{selectedPoint.properties.description}</p>
+            <p className="field-hint">
+              {severityLabel(selectedPoint.properties.severity)} severity, reported {selectedPoint.properties.timestamp.slice(0, 10)}
+            </p>
+            {incidentAnnotations[selectedPoint.properties.id]?.priority && <p className="priority-badge">Priority</p>}
+            <button
+              type="button"
+              className={`status-button is-${selectedPoint.properties.status === "resolved" ? "cleared" : "blocked"}`}
+              onClick={() =>
+                onReportStatus(selectedPoint, selectedPoint.properties.status === "resolved" ? "active" : "resolved")
+              }
+            >
+              {selectedPoint.properties.status === "resolved" ? "Resolved, reopen" : "Mark resolved"}
+            </button>
             {incidentAnnotations[selectedPoint.properties.id]?.notes.length ? (
               <div className="incident-notes">
                 <h3>Notes</h3>

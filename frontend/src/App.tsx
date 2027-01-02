@@ -1,16 +1,18 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { datasets as initialDatasets, getDefaultDataset } from "./config/datasets";
-import { CategoryColors, loadCategoryColors, saveCategoryColors } from "./config/categoryColors";
+import { DEFAULT_CATEGORY_COLORS } from "./config/categoryColors";
 import { collectRasterBlobUrls, filterVisiblePoints } from "./utils/damage";
 import { cities, findCity, isSentinelSource, isDemoSourceAvailable } from "./config/cities";
 import { stopsFromScenes } from "./utils/timeline";
 import { layersAsOf } from "./utils/zoneLayers";
+import { parseReports } from "./utils/reports";
 import { statusOn, withStatus } from "./utils/roads";
 import { useTimeline } from "./hooks/useTimeline";
 import { useIncidents } from "./hooks/useIncidents";
 import { useZoneLayers, visibleLayers } from "./hooks/useZoneLayers";
 import { useRoadProgress } from "./hooks/useRoadProgress";
+import { useReports } from "./hooks/useReports";
 import TimelineBar from "./components/TimelineBar";
 import NoteModal from "./components/NoteModal";
 import IncidentNoteModal from "./components/IncidentNoteModal";
@@ -73,7 +75,6 @@ function App() {
   const [activeCityId, setActiveCityId] = useState<string>("marinha-grande");
   const [source, setSource] = useState<CitySatelliteSource>("sentinel-2-rgb");
   const [activeFilters, setActiveFilters] = useState<DamageFilters>(initialFilters);
-  const [categoryColors, setCategoryColors] = useState<CategoryColors>(() => loadCategoryColors());
   const [selectedPoint, setSelectedPoint] = useState<DamagePoint | null>(null);
   const [newNoteForm, setNewNoteForm] = useState<{ coordinates: [number, number] } | null>(null);
   const [incidentNoteForm, setIncidentNoteForm] = useState<{ point: DamagePoint } | null>(null);
@@ -86,6 +87,8 @@ function App() {
   const zone = useZoneLayers(activeCityId, overlays);
   const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
   const roads = useRoadProgress(activeCityId, API_BASE);
+  const reports = useReports(activeCityId, API_BASE);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
 
   const activeDataset = useMemo(
     () => findDataset(availableDatasets, activeDatasetId),
@@ -145,6 +148,7 @@ function App() {
 
   useEffect(() => {
     setSelectedPoint(null);
+    setImportMessage(null);
   }, [activeCityId]);
 
   useEffect(() => {
@@ -179,8 +183,9 @@ function App() {
   }, []);
 
   const visiblePoints = useMemo(() => {
-    return filterVisiblePoints(activeCity?.defaultPoints ?? [], activeFilters, incidents.removedIds);
-  }, [activeCity?.defaultPoints, activeFilters, incidents.removedIds]);
+    const all = reports.withStatus([...(activeCity?.defaultPoints ?? []), ...reports.imported]);
+    return filterVisiblePoints(all, activeFilters, incidents.removedIds);
+  }, [activeCity?.defaultPoints, reports, activeFilters, incidents.removedIds]);
 
   const sentinelBand = source === "sentinel-2-swir" ? "swir" : source === "sentinel-2-cir" ? "cire" : source === "sentinel-2-ndvi" ? "ndvi" : "truecolor";
 
@@ -206,12 +211,21 @@ function App() {
     setOverlays((previous) => ({ ...previous, [key]: !previous[key] }));
   };
 
-  const handleCategoryColorChange = (damageClass: DamageClass, color: string) => {
-    setCategoryColors((previous) => {
-      const next = { ...previous, [damageClass]: color };
-      saveCategoryColors(next);
-      return next;
-    });
+  const handleImportReports = async (file: File) => {
+    try {
+      const { points, skipped } = parseReports(await file.text(), file.name, activeCityId);
+      reports.addReports(points);
+      setShowPoints(true);
+      const note = skipped ? `, skipped ${skipped} without coordinates or a known category` : "";
+      setImportMessage(`Imported ${points.length} reports from ${file.name}${note}.`);
+    } catch {
+      setImportMessage(`Could not read ${file.name}. Use a CSV with lat, lon and category columns, or GeoJSON points.`);
+    }
+  };
+
+  const handleReportStatus = (point: DamagePoint, status: DamagePoint["properties"]["status"]) => {
+    reports.setStatus(point.properties.id, status);
+    setSelectedPoint({ ...point, properties: { ...point.properties, status } });
   };
 
   const handleSceneChange = (date: string) => {
@@ -274,7 +288,7 @@ function App() {
           selectedPoint={selectedPoint}
           mapNotes={incidents.mapNotes}
           rawRasterUrl={activeRasterUrl}
-          categoryColors={categoryColors}
+          categoryColors={DEFAULT_CATEGORY_COLORS}
           incidentAnnotations={incidents.annotations}
           onTogglePriority={incidents.togglePriority}
           onRequestAddIncidentNote={handleRequestIncidentNote}
@@ -298,11 +312,13 @@ function App() {
         selectedPoint={selectedPoint}
         incidentAnnotations={incidents.annotations}
         collapsed={sidebarCollapsed}
-        categoryColors={categoryColors}
         onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
         onBasemapChange={setBasemapMode}
         onToggleFilter={handleToggleFilter}
-        onCategoryColorChange={handleCategoryColorChange}
+        onImportReports={handleImportReports}
+        importMessage={importMessage}
+        onReportStatus={handleReportStatus}
+        reportsShared={reports.shared}
         source={source}
         onSourceChange={handleSourceChange}
         demoMode={isDemo}

@@ -1,7 +1,7 @@
 import { CitySatelliteSource, DamagePoint } from "../types/dataset";
 import marinhaGrande from "../../../data/demo/marinha-grande.geojson?raw";
 import leiria from "../../../data/demo/leiria.geojson?raw";
-import ourem from "../../../data/demo/ourem.geojson?raw";
+import ourem from "../../../data/reports/ourem.geojson?raw";
 import captureDates from "../../../data/capture-dates.json";
 
 export const isSentinelSource = (s: CitySatelliteSource): boolean => s.startsWith("sentinel-2");
@@ -23,6 +23,7 @@ export type CityConfig = {
   satelliteSource: CitySatelliteSource;
   accent: string;
   defaultPoints: DamagePoint[];
+  reportsSource?: string;
   captureDates: readonly string[];
 };
 
@@ -68,6 +69,7 @@ export const cities: CityConfig[] = [
     satelliteSource: "sentinel-2-rgb",
     accent: "#D946EF",
     defaultPoints: loadPoints(ourem),
+    reportsSource: "Copernicus EMSN234 drone survey, 29 to 31 March",
     // Ourém sits on a different Sentinel-2 orbit, so it was not imaged on the shared dates.
     captureDates: captureDates.ourem,
   },

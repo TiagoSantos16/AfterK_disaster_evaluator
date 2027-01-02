@@ -22,7 +22,7 @@ app = FastAPI(title="GeoAI Disaster API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allow_origins,
-    allow_methods=["GET", "PUT"],
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["*"],
 )
 

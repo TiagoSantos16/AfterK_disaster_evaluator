@@ -6,8 +6,17 @@ import re
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from app.data.catalog import get_dataset_catalog, get_dataset_or_none
-from app.schemas.damage import DamageListResponse, DatasetConfig, RoadUpdate, TimelineResponse, TimelineScene
+from app.schemas.damage import (
+    DamageListResponse,
+    DatasetConfig,
+    ReportImport,
+    ReportStatus,
+    RoadUpdate,
+    TimelineResponse,
+    TimelineScene,
+)
 from app.services import cdse as cdse_service
+from app.services import reports as reports_service
 from app.services import roads as roads_service
 from app.services.cdse import (
     ALLOWED_BANDS,
@@ -165,3 +174,18 @@ def get_road_updates(zone: str):
 @router.put("/roads/{zone}/{rank}", status_code=204)
 def put_road_update(zone: str, rank: int, update: RoadUpdate):
     roads_service.set_status(zone, rank, update.status, update.date)
+
+
+@router.get("/reports/{zone}")
+def get_reports(zone: str):
+    return reports_service.reports(zone)
+
+
+@router.post("/reports/{zone}", status_code=204)
+def post_reports(zone: str, body: ReportImport):
+    reports_service.add(zone, [point.model_dump(mode="json", by_alias=True) for point in body.features])
+
+
+@router.put("/reports/{zone}/{report_id}", status_code=204)
+def put_report_status(zone: str, report_id: str, update: ReportStatus):
+    reports_service.set_status(zone, report_id, update.status)
